@@ -6,7 +6,7 @@ a = Analysis(
     ['chesscom_pc.py'],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=[('boards', 'boards'), ('board_manifest.json', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

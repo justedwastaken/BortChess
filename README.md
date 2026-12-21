@@ -32,6 +32,8 @@ ChessComSetup.exe  (PyInstaller + Tkinter installer, ~47 MB)
 | `chesscom_setup.py` | Tkinter installer with animated Pillow-drawn progress UI. |
 | `ChessComSetup.spec` | PyInstaller recipe for the installer (embeds the shell exe). |
 | `make_icon.py` | Generates `chesscom.ico` (multi-size) and `installer_logo.png`. |
+| `fetch_boards.py` | Downloads/optimizes the board textures into `boards\` + `board_manifest.json`. |
+| `boards\`, `board_manifest.json` | Bundled board textures (embedded in the shell exe). |
 | `chesscom.ico`, `installer_logo.png` | Generated artwork. |
 | `build.ps1` | One-command rebuild: icon → shell → installer. |
 | `dist\ChessComWeb.exe` | Standalone shell (usable as-is, no install needed). |
@@ -81,7 +83,7 @@ Click the green knight button in the bottom-right corner of the page (or press
 | **Native notifications** | Chess.com alerts become Windows toasts while the app is open. |
 | **Always on top** | Keeps the board above other windows. |
 | **Zoom** | 70–150%, applied through WebView2's native `ZoomFactor`. |
-| **Board theme** | Recolors the board locally from a list of 79 themes (classic, seasonal, event). “Default (chess.com)” removes the override. |
+| **Board theme** | Replaces the board locally with one of 37 bundled chess.com board textures. “Default (chess.com)” removes the override. |
 | **Reload / Open in browser / Fullscreen / Quit** | Window and session controls. |
 
 Settings persist in `%LOCALAPPDATA%\ChessCom\settings.json`. Keyboard shortcuts:
@@ -116,14 +118,20 @@ The app wears the Bort look from `bortmc.de` and `mail.bortmc.de`: deep navy
 
 ### Board themes
 
-The board picker is purely local recolouring. chess.com paints the whole 8×8
-checkerboard as one background image on the board element, so the theme is a
-repeating 2×2 `conic-gradient` applied with `background-image: … !important`
-(plus overrides of the board's colour variables `--light-square`,
-`--dark-square` and the coordinate colours). Pieces, move highlights, arrows and
-the board's own theme image are left alone, and “Default (chess.com)” removes the
-style entirely. `--theme-board-style-image` is deliberately *not* overridden:
-chess.com's JS loads that value as an image URL.
+The board picker is purely local. chess.com paints the whole 8×8 checkerboard as
+one background image on the board element, so a selected theme simply replaces
+that background with a bundled board texture (`background-image: … !important`).
+Pieces, move highlights, arrows and coordinates are separate layers and are left
+alone, and “Default (chess.com)” removes the style entirely.
+
+The textures come from the public
+[GiorgioMegrelli/chess.com-boards-and-pieces](https://github.com/GiorgioMegrelli/chess.com-boards-and-pieces)
+repository (`v2.x` branch, `boards/`). `fetch_boards.py` downloads the 1600×1600
+PNGs, downscales them to 512×512 WebP (lossless for flat boards, lossy for
+textures) and writes `board_manifest.json`; the whole set is ~0.7 MB. They are
+embedded in the exe via `ChessComWeb.spec` and served to the page over the
+`chess_get_board_image` bridge call as WebP data URLs (cached per session).
+Note: that repository carries no license and the artwork belongs to chess.com.
 
 ## How it works
 
