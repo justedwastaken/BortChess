@@ -28,7 +28,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.1"
+VERSION = "1.2"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -40,7 +40,7 @@ DEFAULT_SETTINGS = {
     "notifications": True,
     "on_top": False,
     "zoom": 100,
-    "board_theme": "Brown",
+    "board_theme": "Default",
 }
 
 # Hosts that serve ads, trackers or ad-auction plumbing on chess.com.
@@ -168,6 +168,8 @@ def _load_settings():
         _settings["zoom"] = max(70, min(150, int(_settings.get("zoom", 100))))
     except (TypeError, ValueError):
         _settings["zoom"] = 100
+    if not isinstance(_settings.get("board_theme"), str):
+        _settings["board_theme"] = DEFAULT_SETTINGS["board_theme"]
     return _settings
 
 
@@ -513,44 +515,68 @@ CLIENT_JS = r"""
 
   function boardThemeCss(theme) {
     var L = theme.light, D = theme.dark;
+    // chess.com paints the 8x8 checkerboard as ONE background image on the
+    // board element, so a repeating 2x2 conic-gradient is the reliable override.
+    // The board also exposes colour vars (--light-square/--dark-square and the
+    // coordinate colours); those are safe to override, unlike
+    // --theme-board-style-image which its JS loads as an image URL.
+    var checker = 'conic-gradient(' + D + ' 0 90deg, ' + L + ' 90deg 180deg, ' +
+                  D + ' 180deg 270deg, ' + L + ' 270deg 360deg)';
     return [
-      ':root, body, wc-chess-board, .board {',
-      '  --light-square-color: ' + L + ' !important;',
-      '  --dark-square-color: ' + D + ' !important;',
+      ':is(wc-chess-board, chess-board, #board, .board) {',
+      '  --light-square: ' + L + ' !important;',
+      '  --dark-square: ' + D + ' !important;',
+      '  --theme-board-style-coordinate-color-light: ' + L + ' !important;',
+      '  --theme-board-style-coordinate-color-dark: ' + D + ' !important;',
+      '  background-image: ' + checker + ' !important;',
+      '  background-size: 25% 25% !important;',
+      '  background-position: 0 0 !important;',
+      '  background-repeat: repeat !important;',
       '}',
-      '.square.light, .light-square, .square-55d63.light { background-color: ' + L + ' !important; }',
-      '.square.dark, .dark-square, .square-55d63.dark { background-color: ' + D + ' !important; }'
+      // Legibility of the a-h/1-8 labels over custom colours.
+      ':is(wc-chess-board, chess-board, .board) .coordinate-light { fill: ' + D + ' !important; }',
+      ':is(wc-chess-board, chess-board, .board) .coordinate-dark { fill: ' + L + ' !important; }',
+      // Defensive fallback for legacy per-square markup (matches nothing today).
+      '.square.light:not(.piece):not(.highlight), .light-square { background-color: ' + L + ' !important; }',
+      '.square.dark:not(.piece):not(.highlight), .dark-square { background-color: ' + D + ' !important; }'
     ].join('\n');
   }
 
   function applyBoardTheme(name) {
-    var theme = boardThemeByName(name) || boardThemeByName('Brown');
-    if (!theme) { return; }
-    boardTheme = theme;
+    var theme = name === 'Default' ? null : boardThemeByName(name);
+    if (!theme && name !== 'Default') { theme = boardThemeByName('Brown'); }
+    boardTheme = theme || { name: 'Default' };
     var el = document.getElementById('bort-board-theme');
-    if (!el) {
-      el = document.createElement('style');
-      el.id = 'bort-board-theme';
-      (document.head || document.documentElement).appendChild(el);
-    }
-    el.textContent = boardThemeCss(theme);
-    var label = root.getElementById('board-theme-label');
-    if (label) { label.textContent = theme.name; }
-    var swatch = root.getElementById('board-swatch');
-    if (swatch) {
-      var cells = swatch.children;
-      if (cells.length === 4) {
-        cells[0].style.background = theme.light;
-        cells[1].style.background = theme.dark;
-        cells[2].style.background = theme.dark;
-        cells[3].style.background = theme.light;
+    if (!theme) {
+      if (el && el.parentNode) { el.parentNode.removeChild(el); }
+    } else {
+      if (!el) {
+        el = document.createElement('style');
+        el.id = 'bort-board-theme';
+        (document.head || document.documentElement).appendChild(el);
       }
+      el.textContent = boardThemeCss(theme);
+    }
+    if (root) {
+      var label = root.getElementById('board-theme-label');
+      if (label) { label.textContent = theme ? theme.name : 'Chess.com default'; }
+      var swatch = root.getElementById('board-swatch');
+      if (swatch && swatch.children.length === 4) {
+        var light = theme ? theme.light : '#ebecd0';
+        var dark = theme ? theme.dark : '#779556';
+        swatch.children[0].style.background = light;
+        swatch.children[1].style.background = dark;
+        swatch.children[2].style.background = dark;
+        swatch.children[3].style.background = light;
+      }
+      var select = root.getElementById('set-board-theme');
+      if (select) { select.value = theme ? theme.name : 'Default'; }
     }
   }
-  window.__bortApplyBoardTheme = applyBoardTheme;
 
   if (window.__bortClientUI) { return; }
   window.__bortClientUI = true;
+  window.__bortApplyBoardTheme = applyBoardTheme;
 
   function api(name, args) {
     return new Promise(function (resolve) {
@@ -659,12 +685,18 @@ CLIENT_JS = r"""
   var sZoom = root.getElementById('set-zoom');
   var zoomLabel = root.getElementById('zoom-label');
   var sBoard = root.getElementById('set-board-theme');
+  var defaultOption = document.createElement('option');
+  defaultOption.value = 'Default';
+  defaultOption.textContent = 'Default (chess.com)';
+  sBoard.appendChild(defaultOption);
   BORT_BOARD_THEMES.forEach(function (theme) {
     var option = document.createElement('option');
     option.value = theme.name;
     option.textContent = theme.name;
     sBoard.appendChild(option);
   });
+  sBoard.value = 'Default';
+  applyBoardTheme('Default');
   root.getElementById('ver').textContent = 'v' + VERSION;
 
   function openPanel(open) {
@@ -680,10 +712,9 @@ CLIENT_JS = r"""
       sTop.checked = !!s.on_top;
       sZoom.value = s.zoom || 100;
       zoomLabel.textContent = (s.zoom || 100) + '%';
-      if (s.board_theme && boardThemeByName(s.board_theme)) {
-        sBoard.value = s.board_theme;
-        applyBoardTheme(s.board_theme);
-      }
+      var saved = (s.board_theme === 'Default' || boardThemeByName(s.board_theme)) ? s.board_theme : 'Default';
+      sBoard.value = saved;
+      applyBoardTheme(saved);
       applyAdblock(!!s.adblock);
     });
   }
@@ -799,7 +830,7 @@ CLIENT_JS = r"""
   } catch (e) {}
   setInterval(function () {
     if (adblockOn && !document.getElementById('bort-adblock-css')) { applyAdblock(true); }
-    if (boardTheme && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme.name); }
+    if (boardTheme && boardTheme.name !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme.name); }
     applyBrand();
     applyBortChrome();
   }, 3000);
@@ -833,7 +864,7 @@ def chess_get_settings():
         "notifications": bool(_settings.get("notifications", True)),
         "on_top": bool(_settings.get("on_top", False)),
         "zoom": int(_settings.get("zoom", 100)),
-        "board_theme": str(_settings.get("board_theme", "Brown")),
+        "board_theme": str(_settings.get("board_theme") or DEFAULT_SETTINGS["board_theme"]),
         "version": VERSION,
         "app": APP_NAME,
         "aumid": AUMID,
@@ -870,7 +901,8 @@ def chess_set_setting(key, value):
         _settings["zoom"] = zoom
         _run_on_ui(lambda: _set_zoom(zoom))
     elif key == "board_theme":
-        _settings["board_theme"] = str(value or "Brown")[:60]
+        name = value if isinstance(value, str) else ""
+        _settings["board_theme"] = name[:60] if name else DEFAULT_SETTINGS["board_theme"]
     else:
         return False
     _save_settings()

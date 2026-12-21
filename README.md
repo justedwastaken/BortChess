@@ -81,6 +81,7 @@ Click the green knight button in the bottom-right corner of the page (or press
 | **Native notifications** | Chess.com alerts become Windows toasts while the app is open. |
 | **Always on top** | Keeps the board above other windows. |
 | **Zoom** | 70–150%, applied through WebView2's native `ZoomFactor`. |
+| **Board theme** | Recolors the board locally from a list of 79 themes (classic, seasonal, event). “Default (chess.com)” removes the override. |
 | **Reload / Open in browser / Fullscreen / Quit** | Window and session controls. |
 
 Settings persist in `%LOCALAPPDATA%\ChessCom\settings.json`. Keyboard shortcuts:
@@ -112,6 +113,17 @@ The app wears the Bort look from `bortmc.de` and `mail.bortmc.de`: deep navy
   “Bort Chess.com” wordmark. The sidebar/toolbar background is tinted to the
   Bort navy.
 - **Settings panel** uses the same palette.
+
+### Board themes
+
+The board picker is purely local recolouring. chess.com paints the whole 8×8
+checkerboard as one background image on the board element, so the theme is a
+repeating 2×2 `conic-gradient` applied with `background-image: … !important`
+(plus overrides of the board's colour variables `--light-square`,
+`--dark-square` and the coordinate colours). Pieces, move highlights, arrows and
+the board's own theme image are left alone, and “Default (chess.com)” removes the
+style entirely. `--theme-board-style-image` is deliberately *not* overridden:
+chess.com's JS loads that value as an image URL.
 
 ## How it works
 
