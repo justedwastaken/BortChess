@@ -22,7 +22,7 @@ import tkinter as tk
 from PIL import Image, ImageDraw
 
 APP_NAME = "Bort Chess.com"
-SETUP_VERSION = "1.3"
+SETUP_VERSION = "1.4"
 # Must match the AUMID used by the shell (chesscom_pc.py) and its toasts.
 AUMID = "ChessCom.Desktop"
 INSTALL_FOLDER = "ChessCom"
@@ -43,25 +43,28 @@ STEPS = [
      "Windows registration complete."),
 ]
 
-# Palette: chess.com dark brown/grey + green identity.
-BG = "#312E2B"
-PANEL = "#262421"
-PANEL_ALT = "#2E2B28"
-INSET = "#1E1C1A"
-BORDER = "#45413D"
-TEXT = "#F7F7F5"
-MUTED = "#B8B6B2"
-SUBTLE = "#8F8B86"
-GREEN = "#A6DB63"
-RED = "#FF8D7A"
+# Palette: Bort deep navy/violet identity.
+BG = "#090817"
+PANEL = "#17142F"
+PANEL_ALT = "#1E1A3A"
+INSET = "#0B1121"
+BORDER = "#3A2B5E"
+TEXT = "#F7F4FF"
+MUTED = "#9B96B3"
+SUBTLE = "#6F6A85"
+GREEN = "#A65CFF"  # primary violet accent (name kept from the old palette)
+RED = "#FF6E87"
+SUCCESS = "#54E6A5"
 
-CARD_BORDER = "#3A3733"
-ROW_ACTIVE = "#2A3521"
-ROW_ACTIVE_BORDER = "#547A35"
-LABEL = "#A8A5A0"
-GREEN_LABEL = "#A3D160"
-GRAD_A = (129, 182, 76)
-GRAD_B = (178, 220, 112)
+CARD_BORDER = "#2A2150"
+ROW_ACTIVE = "#1C1638"
+ROW_ACTIVE_BORDER = "#5A4394"
+LABEL = "#9B96B3"
+GREEN_LABEL = "#B6A0FF"
+GRAD_A = (135, 62, 224)   # #873EE0
+GRAD_B = (88, 73, 217)    # #5849D9
+LOGO_A = (124, 194, 255)  # #7CC2FF
+LOGO_B = (167, 139, 250)  # #A78BFA
 
 # Layout (pixels). The whole window is one canvas.
 WIN_W, WIN_H = 760, 566
@@ -72,10 +75,10 @@ ROW_Y0, ROW_PITCH, ROW_H = 266, 64, 56
 BTN_Y, BTN_H = 492, 42
 
 TILE_STYLES = {
-    "pending": ("#2A2724", "#3D3935", LABEL),
-    "active": ("#2D3D1D", "#6E9A3D", "#B9E27F"),
-    "done": ("#20361B", "#3E6B2E", "#98D86A"),
-    "error": ("#3B1A1A", "#6A2C2C", RED),
+    "pending": ("#17142F", "#3A2B5E", LABEL),
+    "active": ("#241A4A", "#7A4FD0", "#C9B4FF"),
+    "done": ("#122A26", "#2E6B55", SUCCESS),
+    "error": ("#2E1420", "#6E2C40", RED),
 }
 
 # Sets System.AppUserModel.ID on a .lnk via the Shell IPropertyStore API. This
@@ -268,7 +271,7 @@ def spinner_frames(count=24, size=18):
     for k in range(count):
         layer = Image.new("RGBA", (N, N), (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
-        d.ellipse(box, outline=rgb("#42592D"), width=2 * S)
+        d.ellipse(box, outline=rgb("#3A2B5E"), width=2 * S)
         start = -90 + k * 360 / count
         d.arc(box, start, start + 90, fill=rgb(GREEN), width=2 * S)
         for a in (start, start + 90):
@@ -283,15 +286,15 @@ def build_background():
     """Static window art: glow, accent strip, logo, version tag, card, progress track."""
     base = Image.new("RGBA", (WIN_W, WIN_H), rgb(BG))
 
-    # Soft green glow in the top-left corner.
+    # Soft violet ambient glow in the top-left corner, rising toward #211044.
     mask = Image.radial_gradient("L").point(
-        lambda v: int(((255 - v) / 255) ** 2 * 255 * 0.30))
+        lambda v: int(((255 - v) / 255) ** 2 * 255 * 0.55))
     mask = mask.resize((1100, 1100), RESAMPLE).crop((460, 570, 460 + WIN_W, 570 + WIN_H))
-    glow = Image.new("RGBA", (WIN_W, WIN_H), (80, 140, 50, 255))
+    glow = Image.new("RGBA", (WIN_W, WIN_H), (49, 24, 96, 255))
     glow.putalpha(mask)
     base.alpha_composite(glow)
 
-    base.alpha_composite(gradient_layer(WIN_W, 3), (0, 0))
+    base.alpha_composite(gradient_layer(WIN_W, 3, LOGO_A, LOGO_B), (0, 0))
 
     # App logo (same artwork as the icon / shortcuts).
     logo = Image.open(resource("installer_logo.png")).convert("RGBA")
@@ -300,7 +303,7 @@ def build_background():
 
     base.alpha_composite(rrect(170, 30, 15, PANEL, BORDER), (560, 37))
     base.alpha_composite(rrect(CARD_W, CARD_H, 20, PANEL, CARD_BORDER), (CARD_X, CARD_Y))
-    base.alpha_composite(rrect(IN_W, BAR_H, 4, "#1A1816"), (IN_X, BAR_Y))
+    base.alpha_composite(rrect(IN_W, BAR_H, 4, "#100D25"), (IN_X, BAR_Y))
     return base.convert("RGB")
 
 
@@ -332,13 +335,13 @@ class Button:
             shapes = {
                 "normal": rrect(w, h, 12, (GRAD_A, GRAD_B)),
                 "hover": rrect(w, h, 12, (lift(GRAD_A, .14), lift(GRAD_B, .14))),
-                "disabled": rrect(w, h, 12, "#26301F"),
+                "disabled": rrect(w, h, 12, "#231B3D"),
             }
         else:
             shapes = {
-                "normal": rrect(w, h, 12, "#2E2B28", BORDER),
-                "hover": rrect(w, h, 12, PANEL_ALT, BORDER),
-                "disabled": rrect(w, h, 12, "#2E2B28", BORDER),
+                "normal": rrect(w, h, 12, PANEL_ALT, BORDER),
+                "hover": rrect(w, h, 12, "#241E45", BORDER),
+                "disabled": rrect(w, h, 12, PANEL_ALT, BORDER),
             }
         self.imgs = {key: photo(img) for key, img in shapes.items()}
         c = ui.canvas
@@ -357,7 +360,7 @@ class Button:
         if not enabled:
             fg = LABEL
         else:
-            fg = "#122007" if self.primary else TEXT
+            fg = "#F7F4FF" if self.primary else TEXT
         c.itemconfig(self.label, fill=fg)
 
     def _click(self, _event):
@@ -402,13 +405,13 @@ class StepRow:
             title_fg, detail_fg, detail = TEXT, MUTED, self.active_text
             status, status_fg = "WORKING", GREEN
         elif state == "done":
-            title_fg, detail_fg, detail = "#EFF5E6", LABEL, self.done_text
-            status, status_fg = "DONE", GREEN
+            title_fg, detail_fg, detail = "#F2EEFF", LABEL, self.done_text
+            status, status_fg = "DONE", SUCCESS
         elif state == "error":
-            title_fg, detail_fg, detail = "#EFF5E6", LABEL, "This step did not finish."
+            title_fg, detail_fg, detail = "#F2EEFF", LABEL, "This step did not finish."
             status, status_fg = "FAILED", RED
         else:
-            title_fg, detail_fg, detail = "#C9C6C1", "#8A8681", "Waiting to start"
+            title_fg, detail_fg, detail = "#8A85A0", "#6F6A85", "Waiting to start"
             status, status_fg = "WAITING", LABEL
         shown = "normal" if state == "active" else "hidden"
         c.itemconfig(self.bg, state=shown)
@@ -458,9 +461,9 @@ class InstallerUI:
         self.row_bg = photo(rrect(IN_W, ROW_H, 12, ROW_ACTIVE, ROW_ACTIVE_BORDER))
         self.spin_frames = [photo(f) for f in spinner_frames()]
         self.badges = {
-            "installing": photo(rrect(118, 30, 15, "#2D3D1D", "#6E9A3D")),
-            "complete": photo(rrect(118, 30, 15, "#20361B", "#3E6B2E")),
-            "failed": photo(rrect(118, 30, 15, "#3B1A1A", "#6A2C2C")),
+            "installing": photo(rrect(118, 30, 15, "#2A1F4D", "#6B4BB0")),
+            "complete": photo(rrect(118, 30, 15, "#122A26", "#2E6B55")),
+            "failed": photo(rrect(118, 30, 15, "#2E1420", "#6E2C40")),
         }
         self.bar_gradient = gradient_layer(IN_W * SS, BAR_H * SS)
         self._build()
@@ -480,7 +483,7 @@ class InstallerUI:
         c.create_image(0, 0, image=self.background, anchor="nw")
 
         # Header.
-        c.create_text(88, 43, text="Bort Chess.com", anchor="w", fill="#C3E68D",
+        c.create_text(88, 43, text="Bort Chess.com", anchor="w", fill="#B6A0FF",
                       font=("Segoe UI", 13, "bold"))
         c.create_text(88, 63, text="The PC chess client for chess.com.",
                       anchor="w", fill=LABEL, font=("Segoe UI", 8))
@@ -498,13 +501,13 @@ class InstallerUI:
         bx = IN_X + IN_W - 118
         self.badge_item = c.create_image(bx, 128, image=self.badges["installing"],
                                          anchor="nw")
-        self.badge_text = c.create_text(bx + 59, 143, text="INSTALLING", fill=GREEN,
+        self.badge_text = c.create_text(bx + 59, 143, text="INSTALLING", fill="#B6A0FF",
                                         font=("Segoe UI", 8, "bold"))
 
         # Progress.
         c.create_text(IN_X, 222, text="Installation progress", anchor="w", fill=TEXT,
                       font=("Segoe UI", 10, "bold"))
-        self.percent_id = c.create_text(IN_X + IN_W, 222, text="0%", anchor="e", fill=GREEN,
+        self.percent_id = c.create_text(IN_X + IN_W, 222, text="0%", anchor="e", fill="#B6A0FF",
                                         font=("Segoe UI", 10, "bold"))
         self.bar_item = c.create_image(IN_X, BAR_Y, anchor="nw", state="hidden")
         self.bar_photo = None
@@ -601,7 +604,7 @@ class InstallerUI:
         c = self.canvas
         c.itemconfig(self.title_id, text="You're all set.")
         c.itemconfig(self.subtitle_id, text=f"Installed to {target}")
-        self._set_badge("complete", "COMPLETE", GREEN)
+        self._set_badge("complete", "COMPLETE", SUCCESS)
         self.close_btn.set_enabled(True)
         self.open_btn.set_enabled(True)
 
