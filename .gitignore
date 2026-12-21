@@ -1,0 +1,14 @@
+# Build output
+build/
+dist/
+__pycache__/
+*.pyc
+
+# WebView2 test profiles / local settings
+webview/
+settings.json
+notifications_enabled.txt
+
+# OS junk
+Thumbs.db
+desktop.ini
