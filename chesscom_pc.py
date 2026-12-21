@@ -22,6 +22,8 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import webbrowser
 from urllib.parse import urlparse
@@ -29,7 +31,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.4"
+VERSION = "1.5"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -57,12 +59,44 @@ BOARD_NAMES = list(BOARD_MANIFEST.values())
 _BOARD_BY_NAME = {name.lower(): key for key, name in BOARD_MANIFEST.items()}
 _board_cache = {}
 
+
+def _load_manifest(name):
+    try:
+        with open(resource(name), encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return {}
+
+
+PIECE_MANIFEST = _load_manifest("piece_manifest.json")
+PIECE_NAMES = list(PIECE_MANIFEST.values())
+_PIECE_BY_NAME = {name.lower(): key for key, name in PIECE_MANIFEST.items()}
+PIECE_CODES = ("wp", "wn", "wb", "wr", "wq", "wk", "bp", "bn", "bb", "br", "bq", "bk")
+_piece_cache = {}
+_preview_cache = {}
+
+
+def _image_data_url(path):
+    """Read a bundled WebP into a data URL (cached, including misses); '' when missing."""
+    if path in _preview_cache:
+        return _preview_cache[path]
+    try:
+        with open(path, "rb") as handle:
+            data = base64.b64encode(handle.read()).decode("ascii")
+    except OSError:
+        _preview_cache[path] = ""
+        return ""
+    url = "data:image/webp;base64," + data
+    _preview_cache[path] = url
+    return url
+
 DEFAULT_SETTINGS = {
     "adblock": True,
     "notifications": True,
     "on_top": False,
     "zoom": 100,
     "board_theme": "Default",
+    "piece_theme": "Default",
 }
 
 # Hosts that serve ads, trackers or ad-auction plumbing on chess.com.
@@ -192,13 +226,18 @@ def _load_settings():
         _settings["zoom"] = 100
     if not isinstance(_settings.get("board_theme"), str):
         _settings["board_theme"] = DEFAULT_SETTINGS["board_theme"]
+    if not isinstance(_settings.get("piece_theme"), str):
+        _settings["piece_theme"] = DEFAULT_SETTINGS["piece_theme"]
     return _settings
 
 
 def _save_settings():
     try:
-        with open(_data_path("settings.json"), "w", encoding="utf-8") as handle:
+        path = _data_path("settings.json")
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
             json.dump(_settings, handle, indent=2)
+        os.replace(tmp, path)  # atomic: a crash can never truncate settings.json
     except OSError:
         pass
 
@@ -417,10 +456,11 @@ CLIENT_JS = r"""
 
   var adblockOn = true;
   var boardTheme = 'Default';
+  var pieceTheme = 'Default';
 
-  // Board themes: names come from board_manifest.json (chess.com board
-  // textures bundled with the app). Images are fetched lazily over the bridge.
+  // Board names come from board_manifest.json; piece sets from piece_manifest.json.
   var BORT_BOARD_THEMES = %BOARD_THEMES%;
+  var BORT_PIECE_THEMES = %PIECE_THEMES%;
 
   // Bort theme (bortmc.de / mail.bortmc.de): navy-violet surfaces, blue -> purple
   // accents. Kept here so the panel and logo share one palette.
@@ -444,8 +484,41 @@ CLIENT_JS = r"""
       el.parentNode.removeChild(el);
     }
   }
-  window.__bortApplyAdblock = applyAdblock;
-  applyAdblock(true);
+  // ---- Bort surfaces: chess.com greys -> Bort navy -------------------------
+  var SURFACE_CSS = [
+    ':root, body {',
+    '  --theme-background-color: #090817 !important;',
+    '  --color-bg-surface: #0d0b1e !important;',
+    '  --color-bg-panel: rgba(23, 20, 47, .75) !important;',
+    '}',
+    'body { background-color: #090817 !important; }',
+    '.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }'
+  ].join('\n');
+
+  function applySurfaces() {
+    if (document.getElementById('bort-surfaces')) { return; }
+    var el = document.createElement('style');
+    el.id = 'bort-surfaces';
+    el.textContent = SURFACE_CSS;
+    (document.head || document.documentElement).appendChild(el);
+  }
+
+  // Hide ad-removal / upsell buttons now that ads are blocked anyway.
+  function hideUpsells() {
+    var nodes = document.querySelectorAll('a, button');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.dataset.bortHidden) { continue; }
+      var text = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (text === 'remove ads' || text === 'remove ads.' || text === 'go ad-free') {
+        el.style.display = 'none';
+        el.dataset.bortHidden = '1';
+      }
+    }
+  }
+
+  applySurfaces();
+  hideUpsells();
 
   // Apply a chess.com board texture locally. The board is painted as one
   // background image, so the bundled texture simply replaces it; pieces,
@@ -457,25 +530,108 @@ CLIENT_JS = r"""
     return null;
   }
 
-  function updateBoardUi(dataUrl) {
+  // ---- Board + piece theming ------------------------------------------------
+  function markGrid(grid, name) {
+    if (!grid) { return; }
+    for (var i = 0; i < grid.children.length; i++) {
+      grid.children[i].classList.toggle('selected', grid.children[i].dataset.name === name);
+    }
+  }
+
+  function buildGrid(grid, entries, onPick) {
+    if (!grid) { return; }
+    grid.innerHTML = '';
+    entries.forEach(function (entry) {
+      var tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'tile';
+      tile.dataset.name = entry.name;
+      tile.title = entry.name;
+      if (entry.image) {
+        var img = document.createElement('img');
+        img.src = entry.image;
+        img.alt = entry.name;
+        tile.appendChild(img);
+      } else if (entry.glyph) {
+        tile.textContent = entry.glyph;
+      } else {
+        tile.textContent = entry.name;
+        tile.style.fontSize = '9px';
+      }
+      tile.addEventListener('click', function () {
+        markGrid(grid, entry.name);
+        onPick(entry.name);
+      });
+      grid.appendChild(tile);
+    });
+  }
+
+  function updateBoardUi() {
     if (!root) { return; }
     var label = root.getElementById('board-theme-label');
     if (label) { label.textContent = boardTheme === 'Default' ? 'Chess.com default' : boardTheme; }
-    var swatch = root.getElementById('board-swatch');
-    if (swatch) {
-      if (dataUrl) {
-        swatch.style.backgroundImage = 'url("' + dataUrl + '")';
-        swatch.style.backgroundSize = 'cover';
-        swatch.style.backgroundPosition = 'center';
-        for (var i = 0; i < swatch.children.length; i++) { swatch.children[i].style.background = 'transparent'; }
-      } else {
-        swatch.style.backgroundImage = 'none';
-        var cells = ['#ebecd0', '#779556', '#779556', '#ebecd0'];
-        for (var j = 0; j < swatch.children.length && j < cells.length; j++) { swatch.children[j].style.background = cells[j]; }
+    markGrid(root.getElementById('board-grid'), boardTheme);
+  }
+
+  function updatePieceUi() {
+    if (!root) { return; }
+    var label = root.getElementById('piece-theme-label');
+    if (label) { label.textContent = pieceTheme === 'Default' ? 'Chess.com default' : pieceTheme; }
+    markGrid(root.getElementById('piece-grid'), pieceTheme);
+  }
+
+  function hex(rgb) {
+    return '#' + rgb.map(function (value) {
+      var part = Math.max(0, Math.min(255, Math.round(value))).toString(16);
+      return part.length === 1 ? '0' + part : part;
+    }).join('');
+  }
+
+  function luminance(rgb) {
+    var channels = rgb.map(function (value) {
+      value /= 255;
+      return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+
+  // Coordinate colour: pick the best-contrast candidate (the opposite square
+  // colour, near-black or near-white) using the WCAG contrast ratio.
+  function contrastRatio(a, b) {
+    var la = luminance(a), lb = luminance(b);
+    var high = Math.max(la, lb), low = Math.min(la, lb);
+    return (high + 0.05) / (low + 0.05);
+  }
+
+  function coordinateColor(square, opposite) {
+    var candidates = [opposite, [27, 23, 38], [242, 238, 255]];
+    var best = candidates[0], bestRatio = 0;
+    candidates.forEach(function (candidate) {
+      var ratio = contrastRatio(candidate, square);
+      if (ratio > bestRatio) { bestRatio = ratio; best = candidate; }
+    });
+    return hex(best);
+  }
+
+  function averageSquareColors(img) {
+    var canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    var ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, 64, 64);
+    var data = ctx.getImageData(0, 0, 64, 64).data;
+    var sums = { light: [0, 0, 0], dark: [0, 0, 0] };
+    for (var y = 0; y < 8; y++) {
+      for (var x = 0; x < 8; x++) {
+        var i = ((Math.floor((y + 0.5) * 8)) * 64 + Math.floor((x + 0.5) * 8)) * 4;
+        var target = sums[(x + y) % 2 === 0 ? 'light' : 'dark'];  // a8 is light
+        target[0] += data[i]; target[1] += data[i + 1]; target[2] += data[i + 2];
       }
     }
-    var select = root.getElementById('set-board-theme');
-    if (select) { select.value = boardTheme; }
+    return {
+      light: sums.light.map(function (v) { return v / 32; }),
+      dark: sums.dark.map(function (v) { return v / 32; })
+    };
   }
 
   function applyBoardTheme(name) {
@@ -483,24 +639,80 @@ CLIENT_JS = r"""
     var el = document.getElementById('bort-board-theme');
     if (boardTheme === 'Default') {
       if (el && el.parentNode) { el.parentNode.removeChild(el); }
-      updateBoardUi(null);
+      updateBoardUi();
       return;
     }
     var requested = boardTheme;
     api('chess_get_board_image', [requested]).then(function (dataUrl) {
       if (!dataUrl || boardTheme !== requested) { return; }  // stale answer
-      var style = document.getElementById('bort-board-theme');
+      var img = new Image();
+      img.onerror = function () {
+        boardTheme = 'Default';
+        updateBoardUi();
+      };
+      img.onload = function () {
+        if (boardTheme !== requested) { return; }
+        var colors = averageSquareColors(img);
+        var onLight = coordinateColor(colors.light, colors.dark);
+        var onDark = coordinateColor(colors.dark, colors.light);
+        var style = document.getElementById('bort-board-theme');
+        if (!style) {
+          style = document.createElement('style');
+          style.id = 'bort-board-theme';
+          (document.head || document.documentElement).appendChild(style);
+        }
+        style.textContent = [
+          ':is(wc-chess-board, chess-board, #board, .board) {',
+          '  background-image: url("' + dataUrl + '") !important;',
+          '  background-size: cover !important;',
+          '  background-position: center !important;',
+          '  background-repeat: no-repeat !important;',
+          '  --theme-board-style-coordinate-color-light: ' + onDark + ' !important;',
+          '  --theme-board-style-coordinate-color-dark: ' + onLight + ' !important;',
+          '}',
+          ':is(wc-chess-board, chess-board, .board) .coordinate-light { fill: ' + onLight + ' !important; }',
+          ':is(wc-chess-board, chess-board, .board) .coordinate-dark { fill: ' + onDark + ' !important; }'
+        ].join('\n');
+        updateBoardUi();
+      };
+      img.src = dataUrl;
+    });
+  }
+
+  function pieceThemeByName(name) {
+    return BORT_PIECE_THEMES.indexOf(name) >= 0 ? name : null;
+  }
+
+  function applyPieceTheme(name) {
+    pieceTheme = pieceThemeByName(name) || 'Default';
+    var el = document.getElementById('bort-piece-theme');
+    if (pieceTheme === 'Default') {
+      if (el && el.parentNode) { el.parentNode.removeChild(el); }
+      updatePieceUi();
+      return;
+    }
+    var requested = pieceTheme;
+    api('chess_get_piece_set', [requested]).then(function (images) {
+      if (!images || pieceTheme !== requested) { return; }
+      if (!Object.keys(images).length) {  // nothing bundled: don't fake a selection
+        pieceTheme = 'Default';
+        updatePieceUi();
+        return;
+      }
+      var css = Object.keys(images).map(function (code) {
+        return '.piece.' + code + ', .promotion-piece.' + code + ' { ' +
+          'background-image: url("' + images[code] + '") !important; ' +
+          'background-size: contain !important; background-position: center !important; ' +
+          'background-repeat: no-repeat !important; }';
+      }).join('\n');
+      var style = document.getElementById('bort-piece-theme');
       if (!style) {
         style = document.createElement('style');
-        style.id = 'bort-board-theme';
+        style.id = 'bort-piece-theme';
         (document.head || document.documentElement).appendChild(style);
       }
-      style.textContent = ':is(wc-chess-board, chess-board, #board, .board) {' +
-        'background-image: url("' + dataUrl + '") !important;' +
-        'background-size: cover !important;' +
-        'background-position: center !important;' +
-        'background-repeat: no-repeat !important; }';
-      updateBoardUi(dataUrl);
+      style.textContent = css;
+      updatePieceUi();
     });
   }
 
@@ -564,6 +776,12 @@ CLIENT_JS = r"""
     '.switch:checked{background:linear-gradient(100deg,#8b5cf6,#6366f1)}' +
     '.switch:checked::after{left:19px}' +
     'input[type=range]{width:112px;accent-color:#a78bfa}' +
+    '.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:4px 0;max-height:180px;overflow:auto}' +
+    '.tile{padding:0;border:2px solid transparent;border-radius:8px;background:#0b1121;cursor:pointer;overflow:hidden;' +
+      'aspect-ratio:1;display:grid;place-items:center;font-size:17px;color:#9b96b3;font-family:"Segoe UI Symbol",sans-serif}' +
+    '.tile img{width:100%;height:100%;object-fit:cover;display:block}' +
+    '.tile:hover{border-color:rgba(170,126,255,.5)}' +
+    '.tile.selected{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}' +
     '.buttons{display:flex;gap:8px;padding:5px 0}' +
     '.buttons button{flex:1;background:rgba(255,255,255,.025);color:#f7f4ff;border:1px solid rgba(159,119,255,.19);border-radius:8px;' +
       'padding:8px 6px;font-size:11.5px;cursor:pointer;font-family:inherit;transition:background .15s,border-color .15s}' +
@@ -590,15 +808,18 @@ CLIENT_JS = r"""
       '<div class="row"><span><b>Zoom</b><small id="zoom-label">100%</small></span>' +
         '<input type="range" id="set-zoom" min="70" max="150" step="5"></div>' +
       '<div class="section">Board</div>' +
-      '<div class="row"><span><b>Board theme</b><small id="board-theme-label">Brown</small></span>' +
-        '<span id="board-swatch" style="width:30px;height:30px;border-radius:7px;overflow:hidden;display:grid;' +
-          'grid-template-columns:1fr 1fr;flex:none;border:1px solid rgba(159,119,255,.35)">' +
-          '<i></i><i></i><i></i><i></i></span></div>' +
-      '<div class="row"><select id="set-board-theme" style="width:100%;background:#0b1121;color:#f7f4ff;' +
-        'border:1px solid rgba(159,119,255,.19);border-radius:8px;padding:7px 8px;font-family:inherit;font-size:12px"></select></div>' +
+      '<div class="row"><span><b>Board</b><small id="board-theme-label">Chess.com default</small></span></div>' +
+      '<div id="board-grid" class="grid"></div>' +
+      '<div class="section">Pieces</div>' +
+      '<div class="row"><span><b>Piece set</b><small id="piece-theme-label">Chess.com default</small></span></div>' +
+      '<div id="piece-grid" class="grid"></div>' +
       '<div class="section">Client</div>' +
       '<div class="row buttons"><button id="btn-reload">Reload</button>' +
         '<button id="btn-browser">Open in browser</button></div>' +
+      '<div class="row buttons"><button id="btn-chessiro">Open Chessiro</button>' +
+        '<button id="btn-toast">Test toast</button></div>' +
+      '<div class="row buttons"><button id="btn-signout">Sign out</button>' +
+        '<button id="btn-reset">Reset settings</button></div>' +
       '<div class="row buttons"><button id="btn-fullscreen">Fullscreen (F11)</button>' +
         '<button id="btn-quit" class="danger">Quit</button></div>' +
       '<div class="hint">F11 fullscreen \u00b7 Ctrl+, settings \u00b7 F5 reload</div>' +
@@ -614,20 +835,35 @@ CLIENT_JS = r"""
   var sTop = root.getElementById('set-ontop');
   var sZoom = root.getElementById('set-zoom');
   var zoomLabel = root.getElementById('zoom-label');
-  var sBoard = root.getElementById('set-board-theme');
-  var defaultOption = document.createElement('option');
-  defaultOption.value = 'Default';
-  defaultOption.textContent = 'Default (chess.com)';
-  sBoard.appendChild(defaultOption);
-  BORT_BOARD_THEMES.forEach(function (name) {
-    var option = document.createElement('option');
-    option.value = name;
-    option.textContent = name;
-    sBoard.appendChild(option);
-  });
-  sBoard.value = 'Default';
-  applyBoardTheme('Default');
+  var boardGrid = root.getElementById('board-grid');
+  var pieceGrid = root.getElementById('piece-grid');
   root.getElementById('ver').textContent = 'v' + VERSION;
+
+  api('chess_get_board_previews').then(function (previews) {
+    previews = previews || {};
+    var entries = [{ name: 'Default' }];
+    BORT_BOARD_THEMES.forEach(function (name) {
+      entries.push({ name: name, image: previews[name] });
+    });
+    buildGrid(boardGrid, entries, function (name) {
+      applyBoardTheme(name);
+      api('chess_set_setting', ['board_theme', name]);
+    });
+    markGrid(boardGrid, boardTheme);
+  });
+
+  api('chess_get_piece_previews').then(function (previews) {
+    previews = previews || {};
+    var entries = [{ name: 'Default', glyph: '\u265e' }];
+    BORT_PIECE_THEMES.forEach(function (name) {
+      entries.push({ name: name, image: previews[name] });
+    });
+    buildGrid(pieceGrid, entries, function (name) {
+      applyPieceTheme(name);
+      api('chess_set_setting', ['piece_theme', name]);
+    });
+    markGrid(pieceGrid, pieceTheme);
+  });
 
   function openPanel(open) {
     panel.hidden = !open;
@@ -642,9 +878,8 @@ CLIENT_JS = r"""
       sTop.checked = !!s.on_top;
       sZoom.value = s.zoom || 100;
       zoomLabel.textContent = (s.zoom || 100) + '%';
-      var saved = (s.board_theme === 'Default' || boardThemeByName(s.board_theme)) ? s.board_theme : 'Default';
-      sBoard.value = saved;
-      applyBoardTheme(saved);
+      if (s.board_theme) { applyBoardTheme(s.board_theme); }
+      if (s.piece_theme) { applyPieceTheme(s.piece_theme); }
       applyAdblock(!!s.adblock);
     });
   }
@@ -727,15 +962,81 @@ CLIENT_JS = r"""
   sZoom.addEventListener('change', function () {
     api('chess_set_setting', ['zoom', parseInt(sZoom.value, 10)]);
   });
-  sBoard.addEventListener('change', function () {
-    applyBoardTheme(sBoard.value);
-    api('chess_set_setting', ['board_theme', sBoard.value]);
-  });
 
   root.getElementById('btn-reload').addEventListener('click', function () { api('chess_reload'); });
   root.getElementById('btn-browser').addEventListener('click', function () { api('chess_open_browser'); });
   root.getElementById('btn-fullscreen').addEventListener('click', function () { api('chess_toggle_fullscreen'); });
   root.getElementById('btn-quit').addEventListener('click', function () { api('chess_quit'); });
+  root.getElementById('btn-chessiro').addEventListener('click', function () { api('chess_analyze_pgn', ['']); });
+  root.getElementById('btn-toast').addEventListener('click', function () { api('chess_test_notification'); });
+  root.getElementById('btn-signout').addEventListener('click', function () {
+    if (window.confirm('Sign out and clear cookies and storage for this client?')) { api('chess_clear_data'); }
+  });
+  root.getElementById('btn-reset').addEventListener('click', function () {
+    api('chess_reset_settings').then(function () {
+      applyAdblock(true);
+      applyBoardTheme('Default');
+      applyPieceTheme('Default');
+      refresh();
+    });
+  });
+
+  // ---- Analyze game -> Chessiro --------------------------------------------
+  // When a game ends and "Analyze game" is clicked, grab the PGN (from the
+  // page or from anything the site copies to the clipboard), copy it, open
+  // Chessiro and submit it there.
+  var pendingPgn = '';
+  var pendingPgnAt = 0;
+
+  function looksLikePgn(text) {
+    text = String(text || '');
+    if (/\[Event\s/.test(text) || /\[Site\s/.test(text)) { return true; }
+    var numbers = (text.match(/\d+\./g) || []).length;
+    return /\b1\.\s/.test(text) && numbers >= 3;
+  }
+
+  function findPgn() {
+    // A clipboard capture is only trusted for a minute - a PGN copied from an
+    // older game must not be sent when the current one has none.
+    if (pendingPgn && Date.now() - pendingPgnAt < 60000) { return pendingPgn; }
+    var nodes = document.querySelectorAll('textarea, input[type="text"], pre, code');
+    for (var i = 0; i < nodes.length; i++) {
+      var value = nodes[i].value || nodes[i].textContent || '';
+      if (looksLikePgn(value)) { return value.trim(); }
+    }
+    return '';
+  }
+
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText && !navigator.clipboard.__bortHook) {
+      var originalWrite = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = function (text) {
+        if (looksLikePgn(text)) { pendingPgn = String(text); pendingPgnAt = Date.now(); }
+        return originalWrite(text);
+      };
+      navigator.clipboard.__bortHook = true;
+    }
+  } catch (e) {}
+
+  document.addEventListener('click', function (event) {
+    var target = event.target;
+    var el = target && target.closest ? target.closest('a, button, [role="button"]') : null;
+    if (!el) { return; }
+    var text = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!/analy[sz]e game|game review|review game/.test(text)) { return; }
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var pgn = findPgn();
+      if (pgn) {
+        clearInterval(timer);
+        pendingPgn = '';
+        api('chess_analyze_pgn', [pgn]);
+      } else if (tries > 40) {
+        clearInterval(timer);
+      }
+    }, 750);
+  }, true);
 
   document.addEventListener('keydown', function (e) {
     var key = e.key;
@@ -760,12 +1061,15 @@ CLIENT_JS = r"""
   } catch (e) {}
   setInterval(function () {
     if (adblockOn && !document.getElementById('bort-adblock-css')) { applyAdblock(true); }
-    if (boardTheme && boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
+    applySurfaces();
+    if (adblockOn) { hideUpsells(); }
+    if (boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
+    if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
     applyBrand();
     applyBortChrome();
   }, 3000);
 })();
-""".replace("%VERSION%", VERSION).replace("%BOARD_THEMES%", json.dumps(BOARD_NAMES))
+""".replace("%VERSION%", VERSION).replace("%BOARD_THEMES%", json.dumps(BOARD_NAMES)).replace("%PIECE_THEMES%", json.dumps(PIECE_NAMES))
 
 
 # --------------------------------------------------------------------------- #
@@ -795,6 +1099,7 @@ def chess_get_settings():
         "on_top": bool(_settings.get("on_top", False)),
         "zoom": int(_settings.get("zoom", 100)),
         "board_theme": str(_settings.get("board_theme") or DEFAULT_SETTINGS["board_theme"]),
+        "piece_theme": str(_settings.get("piece_theme") or DEFAULT_SETTINGS["piece_theme"]),
         "version": VERSION,
         "app": APP_NAME,
         "aumid": AUMID,
@@ -819,14 +1124,192 @@ def chess_get_board_image(name):
         return ""
     if key in _board_cache:
         return _board_cache[key]
-    try:
-        with open(resource(os.path.join("boards", key + ".webp")), "rb") as handle:
-            data = base64.b64encode(handle.read()).decode("ascii")
-    except OSError:
-        return ""
-    url = "data:image/webp;base64," + data
+    url = _image_data_url(resource(os.path.join("boards", key + ".webp")))
     _board_cache[key] = url
     return url
+
+
+def chess_get_board_previews():
+    """Exposed to JS as window.pywebview.api.chess_get_board_previews."""
+    return {
+        name: _image_data_url(resource(os.path.join("boards_thumbs", key + ".webp")))
+        for key, name in BOARD_MANIFEST.items()
+    }
+
+
+def chess_get_piece_previews():
+    """Exposed to JS as window.pywebview.api.chess_get_piece_previews."""
+    return {
+        name: _image_data_url(resource(os.path.join("pieces_thumbs", key + ".webp")))
+        for key, name in PIECE_MANIFEST.items()
+    }
+
+
+def chess_get_piece_set(name):
+    """Exposed to JS as window.pywebview.api.chess_get_piece_set.
+
+    Returns {piece code: data URL} for a set (wp, wn, ..., bk), or {}.
+    """
+    key = _PIECE_BY_NAME.get(str(name or "").lower())
+    if not key:
+        return {}
+    if key in _piece_cache:
+        return _piece_cache[key]
+    images = {}
+    for code in PIECE_CODES:
+        url = _image_data_url(resource(os.path.join("pieces", key, code + ".webp")))
+        if url:
+            images[code] = url
+    _piece_cache[key] = images
+    return images
+
+
+def _copy_text(text):
+    """Put text on the Windows clipboard (PowerShell Set-Clipboard, UTF-8 safe)."""
+    path = None
+    try:
+        handle, path = tempfile.mkstemp(prefix="bort_chess_", suffix=".pgn")
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(text)
+        quoted = path.replace("'", "''")
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             f"Get-Content -Raw -Encoding UTF8 -LiteralPath '{quoted}' | Set-Clipboard"],
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False, timeout=20,
+        )
+    except Exception:
+        pass
+    finally:
+        if path:
+            try:
+                os.remove(path)  # never leave a game PGN behind in %TEMP%
+            except OSError:
+                pass
+
+
+# Fills Chessiro's PGN box and submits it. %PGN% is replaced with a JSON string.
+CHESSIRO_INJECT_JS = r"""
+(function () {
+  if (location.pathname.indexOf('/review') !== -1) { return 'submitted'; }
+  var pgn = %PGN%;
+  var area = document.querySelector('textarea[data-bort-pgn]');
+  if (!area) {
+    area = document.querySelector('textarea');
+    if (area) { area.dataset.bortPgn = '1'; }  // only ever touch this element
+  }
+  if (!area) { return 'no-input'; }
+  var want = pgn.trim();
+  if (area.value.trim() !== want) {
+    var setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(area, pgn);
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    area.dispatchEvent(new Event('change', { bubbles: true }));
+    area.dataset.bortClicked = '';
+  }
+  var clicks = parseInt(area.dataset.bortClicks || '0', 10);
+  if (!area.dataset.bortClicked && clicks < 3) {
+    area.dataset.bortClicked = '1';
+    area.dataset.bortClicks = String(clicks + 1);
+    setTimeout(function () {
+      if (!area.isConnected || area.value.trim() !== want) { area.dataset.bortClicked = ''; return; }
+      var buttons = document.querySelectorAll('button');
+      for (var i = 0; i < buttons.length; i++) {
+        if (/analy/i.test(buttons[i].textContent || '') && !buttons[i].disabled) {
+          buttons[i].click();
+          return;
+        }
+      }
+      area.dataset.bortClicked = '';
+    }, 500);
+  }
+  return area.value.trim() === want ? 'filled' : 'set-failed';
+})()
+"""
+
+_chessiro_window = None
+_chessiro_alive = False
+
+
+def _chessiro_closed():
+    global _chessiro_alive
+    _chessiro_alive = False
+
+
+def _inject_pgn(window, pgn):
+    if window is None:
+        return
+    script = CHESSIRO_INJECT_JS.replace("%PGN%", json.dumps(pgn))
+    deadline = time.time() + 50
+    stable = 0
+    while time.time() < deadline:
+        try:
+            status = window.evaluate_js(script)
+        except Exception:
+            status = None
+        if status == "submitted":
+            return
+        if status == "filled":
+            stable += 1
+            if stable >= 6:
+                return
+        else:
+            stable = 0
+        time.sleep(1.0)
+
+
+def chess_analyze_pgn(pgn):
+    """Exposed to JS as window.pywebview.api.chess_analyze_pgn.
+
+    Copies the PGN to the clipboard, opens Chessiro's PGN review in its own
+    window (reusing it when already open) and fills in the PGN automatically.
+    """
+    global _chessiro_window, _chessiro_alive
+    pgn = str(pgn or "").strip()
+    if pgn:
+        _copy_text(pgn)
+    if _chessiro_alive and _chessiro_window is not None:
+        try:
+            _chessiro_window.load_url("https://chessiro.com/game/pgn")
+        except Exception:
+            _chessiro_alive = False
+    if not _chessiro_alive:
+        try:
+            _chessiro_window = webview.create_window(
+                "Chessiro - PGN analysis",
+                "https://chessiro.com/game/pgn",
+                width=1200,
+                height=860,
+                background_color="#F3E6DB",
+                text_select=True,
+            )
+        except Exception:
+            _chessiro_window = None
+        if _chessiro_window is None:
+            webbrowser.open("https://chessiro.com/game/pgn")
+            return True
+        _chessiro_alive = True
+        try:
+            _chessiro_window.events.closed += _chessiro_closed
+        except Exception:
+            pass
+    if pgn:
+        threading.Thread(target=_inject_pgn, args=(_chessiro_window, pgn), daemon=True).start()
+    return True
+
+
+def chess_reset_settings():
+    """Exposed to JS as window.pywebview.api.chess_reset_settings."""
+    global _settings
+    _settings = dict(DEFAULT_SETTINGS)
+    _save_settings()
+    _write_notifications_flag(True)
+    return True
+
+
+def chess_test_notification():
+    """Exposed to JS as window.pywebview.api.chess_test_notification."""
+    show_windows_notification(APP_NAME, "Native notifications are working.")
+    return True
 
 
 def chess_set_setting(key, value):
@@ -839,10 +1322,7 @@ def chess_set_setting(key, value):
         _write_notifications_flag(bool(value))
     elif key == "on_top":
         _settings["on_top"] = bool(value)
-        try:
-            _window.on_top = bool(value)
-        except Exception:
-            pass
+        _run_on_ui(lambda: setattr(_window, "on_top", bool(value)))
     elif key == "zoom":
         try:
             zoom = max(70, min(150, int(value)))
@@ -855,6 +1335,11 @@ def chess_set_setting(key, value):
         if name != "Default" and name.lower() not in _BOARD_BY_NAME:
             return False
         _settings["board_theme"] = name
+    elif key == "piece_theme":
+        name = value if isinstance(value, str) else ""
+        if name != "Default" and name.lower() not in _PIECE_BY_NAME:
+            return False
+        _settings["piece_theme"] = name
     else:
         return False
     _save_settings()
@@ -881,10 +1366,7 @@ def chess_reload():
 
 def chess_toggle_fullscreen():
     """Exposed to JS as window.pywebview.api.chess_toggle_fullscreen."""
-    try:
-        _window.toggle_fullscreen()
-    except Exception:
-        pass
+    _run_on_ui(_window.toggle_fullscreen)
     return True
 
 
@@ -899,11 +1381,7 @@ def chess_quit():
 
 def chess_clear_data():
     """Sign out and wipe cookies/localStorage for this client."""
-    try:
-        native = _window.native
-        native.browser.clear_cookies()
-    except Exception:
-        pass
+    _run_on_ui(lambda: _window.native.browser.clear_cookies())
     try:
         _window.evaluate_js(
             "try{localStorage.clear();sessionStorage.clear();}catch(e){}"
@@ -1034,6 +1512,12 @@ def main():
         chess_quit,
         chess_clear_data,
         chess_get_board_image,
+        chess_get_board_previews,
+        chess_get_piece_previews,
+        chess_get_piece_set,
+        chess_analyze_pgn,
+        chess_reset_settings,
+        chess_test_notification,
     ):
         _window.expose(handler)
 
