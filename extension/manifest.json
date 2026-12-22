@@ -3,20 +3,70 @@
   "name": "Bort Chess",
   "version": "1.0.0",
   "description": "Bort-themed enhancements for chess.com: ad blocking, board and piece themes, and one-click Chessiro analysis.",
-  "permissions": ["storage", "declarativeNetRequest", "tabs"],
-  "host_permissions": ["https://www.chess.com/*", "https://chessiro.com/*"],
-  "background": { "service_worker": "background.js" },
+  "permissions": [
+    "storage",
+    "declarativeNetRequest",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.chess.com/*",
+    "https://chessiro.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "declarative_net_request": {
-    "rule_resources": [{ "id": "ads", "enabled": true, "path": "rules.json" }]
+    "rule_resources": [
+      {
+        "id": "ads",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
   },
   "content_scripts": [
-    { "matches": ["https://www.chess.com/*"], "js": ["content.js"], "run_at": "document_idle" },
-    { "matches": ["https://chessiro.com/*"], "js": ["chessiro.js"], "run_at": "document_idle" }
+    {
+      "matches": [
+        "https://www.chess.com/*"
+      ],
+      "js": [
+        "assets.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://chessiro.com/*"
+      ],
+      "js": [
+        "chessiro.js"
+      ],
+      "run_at": "document_idle"
+    }
   ],
   "web_accessible_resources": [
-    { "resources": ["boards/*", "pieces/*/*"], "matches": ["https://www.chess.com/*"] }
+    {
+      "resources": [
+        "boards/*",
+        "pieces/*/*"
+      ],
+      "matches": [
+        "https://www.chess.com/*"
+      ]
+    }
   ],
-  "action": { "default_popup": "popup.html", "default_title": "Bort Chess" },
-  "icons": { "128": "icon128.png" },
-  "browser_specific_settings": { "gecko": { "id": "bortchess@bortmc.de", "strict_min_version": "109.0" } }
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Bort Chess"
+  },
+  "icons": {
+    "128": "icon128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "bortchess@bortmc.de",
+      "strict_min_version": "109.0"
+    }
+  }
 }

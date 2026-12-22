@@ -225,4 +225,104 @@
       if (pgn) { chrome.runtime.sendMessage({ type: 'analyze', pgn: pgn }); }
     });
   }, true);
+
+  // ---- Bort settings button + panel (mirrors the desktop client) -----------
+  function buildBortPanel() {
+    if (document.getElementById('bort-client-root')) { return; }
+    var host = document.createElement('div');
+    host.id = 'bort-client-root';
+    host.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:2147483647;';
+    var shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML =
+      '<style>' +
+      '*{box-sizing:border-box}' +
+      '#fab{width:46px;height:46px;border-radius:12px;border:1px solid rgba(159,119,255,.35);cursor:pointer;' +
+        'background:linear-gradient(120deg,#873ee0,#5849d9);color:#fff;font-size:24px;line-height:1;' +
+        'box-shadow:0 6px 22px rgba(111,57,216,.45);font-family:"Segoe UI Symbol","Segoe UI",sans-serif}' +
+      '#panel{position:absolute;right:0;bottom:56px;width:312px;max-height:calc(100vh - 120px);overflow:auto;' +
+        'background:linear-gradient(145deg,rgba(27,23,55,.98),rgba(16,15,36,.99));color:#f7f4ff;' +
+        'border:1px solid rgba(159,119,255,.19);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.6);padding:14px;' +
+        'font:13px "Segoe UI",system-ui,sans-serif}' +
+      '[hidden]{display:none!important}' +
+      '.head{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(159,119,255,.19)}' +
+      '.logo{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:20px;flex:none;' +
+        'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);border:1px solid rgba(159,119,255,.35)}' +
+      '.logo span{background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}' +
+      '.t1{font-weight:700;font-size:14px}.t2{font-size:11px;color:#9b96b3}' +
+      '#close{margin-left:auto;background:none;border:0;color:#9b96b3;font-size:20px;cursor:pointer}' +
+      '.section{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#b58aff;margin:13px 0 4px;font-weight:700}' +
+      '.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0}' +
+      '.switch{appearance:none;width:38px;height:21px;border-radius:99px;background:#2a2446;position:relative;cursor:pointer;border:0;flex:none}' +
+      '.switch::after{content:"";position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:#fff;transition:left .15s}' +
+      '.switch:checked{background:linear-gradient(100deg,#8b5cf6,#6366f1)}.switch:checked::after{left:19px}' +
+      '.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;max-height:170px;overflow:auto;padding:4px 0}' +
+      '.tile{padding:0;border:2px solid transparent;border-radius:8px;background:#0b1121;color:#9b96b3;cursor:pointer;overflow:hidden;aspect-ratio:1;' +
+        'display:grid;place-items:center;font-size:17px}' +
+      '.tile img{width:100%;height:100%;object-fit:cover;display:block}' +
+      '.tile.selected{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}' +
+      '.foot{font-size:10px;color:#77718e;margin-top:10px;border-top:1px solid rgba(159,119,255,.19);padding-top:8px}' +
+      '</style>' +
+      '<button id="fab" title="Bort Chess settings">\u265e</button>' +
+      '<div id="panel" hidden>' +
+        '<div class="head"><div class="logo"><span>\u265e</span></div>' +
+          '<div><div class="t1">Bort Chess</div><div class="t2">Client settings</div></div>' +
+          '<button id="close">\u00d7</button></div>' +
+        '<div class="section">Experience</div>' +
+        '<label class="row">Ad blocking <input type="checkbox" class="switch" id="set-adblock"></label>' +
+        '<div class="section">Board</div><div class="grid" id="board-grid"></div>' +
+        '<div class="section">Pieces</div><div class="grid" id="piece-grid"></div>' +
+        '<div class="foot">Bort Chess - browser extension</div>' +
+      '</div>';
+    document.documentElement.appendChild(host);
+
+    var panel = shadow.getElementById('panel');
+    shadow.getElementById('fab').addEventListener('click', function () { panel.hidden = !panel.hidden; });
+    shadow.getElementById('close').addEventListener('click', function () { panel.hidden = true; });
+
+    var adSwitch = shadow.getElementById('set-adblock');
+    chrome.storage.sync.get({ adblock: true, board: '', piece: '' }).then(function (stored) {
+      adSwitch.checked = !!stored.adblock;
+      mark(shadow.getElementById('board-grid'), stored.board);
+      mark(shadow.getElementById('piece-grid'), stored.piece);
+    });
+    adSwitch.addEventListener('change', function () { chrome.storage.sync.set({ adblock: adSwitch.checked }); });
+
+    function mark(grid, value) {
+      if (!grid) { return; }
+      var tiles = grid.querySelectorAll('.tile');
+      for (var i = 0; i < tiles.length; i++) {
+        tiles[i].classList.toggle('selected', (tiles[i].dataset.value || '') === (value || ''));
+      }
+    }
+
+    function fillGrid(grid, items, onPick, makeSrc) {
+      if (!grid) { return; }
+      function add(value, label, node) {
+        var tile = document.createElement('button');
+        tile.className = 'tile';
+        tile.dataset.value = value;
+        tile.title = label;
+        if (node) { tile.appendChild(node); } else { tile.textContent = label; tile.style.fontSize = '9px'; }
+        tile.addEventListener('click', function () { mark(grid, value); onPick(value); });
+        grid.appendChild(tile);
+      }
+      add('', 'Default', null);
+      items.forEach(function (item) {
+        var img = document.createElement('img');
+        img.loading = 'lazy';
+        img.src = makeSrc(item.value);
+        add(item.value, item.label, img);
+      });
+    }
+
+    fillGrid(shadow.getElementById('board-grid'), window.BORT_BOARDS || [], function (value) {
+      chrome.storage.sync.set({ board: value });
+    }, function (value) { return chrome.runtime.getURL('boards/' + value); });
+
+    fillGrid(shadow.getElementById('piece-grid'), window.BORT_PIECES || [], function (value) {
+      chrome.storage.sync.set({ piece: value });
+    }, function (value) { return chrome.runtime.getURL('pieces/' + value + '/wn.webp'); });
+  }
+
+  buildBortPanel();
 })();
