@@ -31,7 +31,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.7"
+VERSION = "1.8"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -98,6 +98,7 @@ DEFAULT_SETTINGS = {
     "zoom": 100,
     "board_theme": "Default",
     "piece_theme": "Default",
+    "keep_awake": False,
 }
 
 # Hosts that serve ads, trackers or ad-auction plumbing on chess.com.
@@ -229,6 +230,13 @@ def _load_settings():
         _settings["board_theme"] = DEFAULT_SETTINGS["board_theme"]
     if not isinstance(_settings.get("piece_theme"), str):
         _settings["piece_theme"] = DEFAULT_SETTINGS["piece_theme"]
+    global _pgn_history
+    try:
+        with open(_data_path("pgn_history.json"), encoding="utf-8") as handle:
+            history = json.load(handle)
+        _pgn_history = [str(item) for item in history if isinstance(item, str)][:20]
+    except (OSError, ValueError):
+        _pgn_history = []
     return _settings
 
 
@@ -822,6 +830,14 @@ CLIENT_JS = r"""
       '<div class="section">Pieces</div>' +
       '<div class="row"><span><b>Piece set</b><small id="piece-theme-label">Chess.com default</small></span></div>' +
       '<div id="piece-grid" class="grid"></div>' +
+      '<div class="section">System</div>' +
+      '<label class="row"><span><b>Start with Windows</b><small>Launch Bort Chess at sign-in</small></span>' +
+        '<input type="checkbox" class="switch" id="set-autostart"></label>' +
+      '<label class="row"><span><b>Keep screen awake</b><small>Prevent sleep during games</small></span>' +
+        '<input type="checkbox" class="switch" id="set-keepawake"></label>' +
+      '<div class="row buttons"><button id="btn-update">Check for updates</button>' +
+        '<button id="btn-last">Re-analyze last</button></div>' +
+      '<div class="row"><small id="update-label" style="color:#9b96b3;font-size:11px"></small></div>' +
       '<div class="section">Client</div>' +
       '<div class="row buttons"><button id="btn-reload">Reload</button>' +
         '<button id="btn-browser">Open in browser</button></div>' +
@@ -889,6 +905,7 @@ CLIENT_JS = r"""
       zoomLabel.textContent = (s.zoom || 100) + '%';
       if (s.board_theme) { applyBoardTheme(s.board_theme); }
       if (s.piece_theme) { applyPieceTheme(s.piece_theme); }
+      if (sKeepWake) { sKeepWake.checked = !!s.keep_awake; }
       applyAdblock(!!s.adblock);
     });
   }
@@ -978,6 +995,32 @@ CLIENT_JS = r"""
   root.getElementById('btn-quit').addEventListener('click', function () { api('chess_quit'); });
   root.getElementById('btn-chessiro').addEventListener('click', function () { api('chess_analyze_pgn', ['']); });
   root.getElementById('btn-toast').addEventListener('click', function () { api('chess_test_notification'); });
+  var sAutostart = root.getElementById('set-autostart');
+  var sKeepWake = root.getElementById('set-keepawake');
+  api('chess_get_autostart').then(function (enabled) { sAutostart.checked = !!enabled; });
+  sAutostart.addEventListener('change', function () {
+    api('chess_set_autostart', [sAutostart.checked]).then(function (ok) {
+      if (!ok) { sAutostart.checked = false; }
+    });
+  });
+  sKeepWake.addEventListener('change', function () {
+    api('chess_set_keep_awake', [sKeepWake.checked]);
+  });
+  root.getElementById('btn-update').addEventListener('click', function () {
+    var label = root.getElementById('update-label');
+    label.textContent = 'Checking\u2026';
+    api('chess_check_updates').then(function (info) {
+      if (!info || info.error) { label.textContent = 'Update check failed.'; return; }
+      label.textContent = info.update
+        ? 'v' + info.latest + ' available (you have v' + info.current + ')'
+        : 'Up to date (v' + info.current + ')';
+    });
+  });
+  root.getElementById('btn-last').addEventListener('click', function () {
+    api('chess_reanalyze_last').then(function (ok) {
+      root.getElementById('update-label').textContent = ok ? 'Re-analyzing last game\u2026' : 'No saved game yet.';
+    });
+  });
   root.getElementById('btn-signout').addEventListener('click', function () {
     if (window.confirm('Sign out and clear cookies and storage for this client?')) { api('chess_clear_data'); }
   });
@@ -1169,6 +1212,7 @@ def chess_get_settings():
         "zoom": int(_settings.get("zoom", 100)),
         "board_theme": str(_settings.get("board_theme") or DEFAULT_SETTINGS["board_theme"]),
         "piece_theme": str(_settings.get("piece_theme") or DEFAULT_SETTINGS["piece_theme"]),
+        "keep_awake": bool(_settings.get("keep_awake", False)),
         "version": VERSION,
         "app": APP_NAME,
         "aumid": AUMID,
@@ -1372,6 +1416,7 @@ def chess_analyze_pgn(pgn):
     pgn = str(pgn or "").strip()
     if pgn:
         _copy_text(pgn)
+        _record_pgn(pgn)
     _pending_pgn = pgn
     try:
         _window.load_url(CHESSIRO_URL)
@@ -1401,6 +1446,129 @@ def chess_reset_settings():
 def chess_test_notification():
     """Exposed to JS as window.pywebview.api.chess_test_notification."""
     show_windows_notification(APP_NAME, "Native notifications are working.")
+    return True
+
+
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_VALUE = "BortChess"
+_pgn_history = []
+
+
+def _exe_path():
+    return sys.executable if getattr(sys, "frozen", False) else ""
+
+
+def chess_get_autostart():
+    """Exposed to JS as window.pywebview.api.chess_get_autostart."""
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            return bool(winreg.QueryValueEx(key, RUN_VALUE)[0])
+    except Exception:
+        return False
+
+
+def chess_set_autostart(enabled):
+    """Exposed to JS as window.pywebview.api.chess_set_autostart."""
+    exe = _exe_path()
+    if not exe:
+        return False
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+            if enabled:
+                winreg.SetValueEx(key, RUN_VALUE, 0, winreg.REG_SZ, '"' + exe + '"')
+            else:
+                try:
+                    winreg.DeleteValue(key, RUN_VALUE)
+                except FileNotFoundError:
+                    pass
+        return True
+    except Exception:
+        return False
+
+
+def _set_keep_awake(enabled):
+    """UI-thread side: SetThreadExecutionState is per-thread, so it must run on
+    the long-lived UI thread."""
+    try:
+        ES_CONTINUOUS = 0x80000000
+        ES_SYSTEM_REQUIRED = 0x00000001
+        ES_DISPLAY_REQUIRED = 0x00000002
+        flags = ES_CONTINUOUS | (ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED if enabled else 0)
+        ctypes.windll.kernel32.SetThreadExecutionState(flags)
+    except Exception:
+        pass
+
+
+def chess_set_keep_awake(enabled):
+    """Exposed to JS as window.pywebview.api.chess_set_keep_awake."""
+    _settings["keep_awake"] = bool(enabled)
+    _save_settings()
+    _run_on_ui(lambda: _set_keep_awake(bool(enabled)))
+    return True
+
+
+def _version_tuple(value):
+    parts = []
+    for part in str(value or "").split("."):
+        try:
+            parts.append(int(part))
+        except ValueError:
+            parts.append(0)
+    while len(parts) < 3:
+        parts.append(0)
+    return tuple(parts[:3])
+
+
+def chess_check_updates():
+    """Exposed to JS as window.pywebview.api.chess_check_updates."""
+    import urllib.request
+
+    try:
+        request = urllib.request.Request(
+            "https://api.github.com/repos/justedwastaken/BortChess/releases/latest",
+            headers={"User-Agent": "BortChess"},
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        latest = str(data.get("tag_name") or "").lstrip("v")
+        return {
+            "current": VERSION,
+            "latest": latest,
+            "url": data.get("html_url") or "",
+            "update": bool(latest) and _version_tuple(latest) > _version_tuple(VERSION),
+        }
+    except Exception as error:  # noqa: BLE001
+        return {"current": VERSION, "latest": "", "url": "", "error": str(error)[:120]}
+
+
+def _record_pgn(pgn):
+    if not pgn or (_pgn_history and _pgn_history[0] == pgn):
+        return
+    _pgn_history.insert(0, pgn)
+    del _pgn_history[20:]
+    try:
+        with open(_data_path("pgn_history.json"), "w", encoding="utf-8") as handle:
+            json.dump(_pgn_history, handle)
+    except OSError:
+        pass
+
+
+def chess_reanalyze_last():
+    """Exposed to JS as window.pywebview.api.chess_reanalyze_last."""
+    if not _pgn_history:
+        return False
+    return chess_analyze_pgn(_pgn_history[0])
+
+
+def chess_copy_last_pgn():
+    """Exposed to JS as window.pywebview.api.chess_copy_last_pgn."""
+    if not _pgn_history:
+        return False
+    _copy_text(_pgn_history[0])
     return True
 
 
@@ -1550,6 +1718,8 @@ def _boot(url):
     if native is not None:
         _run_on_ui(lambda: _wire_webview2(native))
         _run_on_ui(lambda: _set_zoom(_settings.get("zoom", 100)))
+        if _settings.get("keep_awake"):
+            _run_on_ui(lambda: _set_keep_awake(True))
     try:
         _window.load_url(url)
     except Exception:
@@ -1628,6 +1798,12 @@ def main():
         chess_back_to_chesscom,
         chess_reset_settings,
         chess_test_notification,
+        chess_get_autostart,
+        chess_set_autostart,
+        chess_set_keep_awake,
+        chess_check_updates,
+        chess_reanalyze_last,
+        chess_copy_last_pgn,
     ):
         _window.expose(handler)
 
