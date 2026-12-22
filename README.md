@@ -87,6 +87,11 @@ Click the violet knight button in the bottom-right corner of the page (or press
 | **Zoom** | 70â€“150%, applied through WebView2's native `ZoomFactor`. |
 | **Board** | Pick from 197 bundled board textures in a thumbnail grid. â€œDefaultâ€ removes the override. |
 | **Piece set** | Pick from 229 bundled piece sets in the same grid style. |
+| **Site mode** | Auto (follow chess.com's light/dark), Dark or Light surfaces. |
+| **Colors** | Primary/secondary accents, evaluation-bar colors and show/hide, plus **Reset colors**. |
+| **Custom uploads** | Your own board image or piece set (files named wp, wn, ... bk). |
+| **Layout** | Hide sidebar, coordinates on/off, and a free-form **Custom CSS** box. |
+| **System** | Start with Windows, keep screen awake, update check, re-analyze last game. |
 | **Reload / Open in browser / Open Chessiro / Test toast / Sign out / Reset settings / Fullscreen / Quit** | Window, session and diagnostic controls. |
 
 Settings persist in `%LOCALAPPDATA%\ChessCom\settings.json`. Keyboard shortcuts:
