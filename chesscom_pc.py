@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -1009,7 +1009,8 @@ CLIENT_JS = r"""
       '<label class="row"><span><b>Keep screen awake</b><small>Prevent sleep during games</small></span>' +
         '<input type="checkbox" class="switch" id="set-keepawake"></label>' +
       '<div class="row buttons"><button id="btn-update">Check for updates</button>' +
-        '<button id="btn-last">Re-analyze last</button></div>' +
+        '<button id="btn-install-update">Update now</button></div>' +
+      '<div class="row buttons"><button id="btn-last">Re-analyze last</button></div>' +
       '<div class="row buttons"><button id="btn-copy-pgn">Copy last PGN</button></div>' +
       '<div class="row"><small id="update-label" style="color:#9b96b3;font-size:11px"></small></div>' +
       '<div class="section">Sounds</div>' +
@@ -1568,6 +1569,13 @@ CLIENT_JS = r"""
   });
   sKeepWake.addEventListener('change', function () {
     api('chess_set_keep_awake', [sKeepWake.checked]);
+  });
+  root.getElementById('btn-install-update').addEventListener('click', function () {
+    var label = root.getElementById('update-label');
+    label.textContent = 'Downloading the update\u2026';
+    api('chess_install_update').then(function (ok) {
+      if (!ok) { label.textContent = 'No update available, or the download failed.'; }
+    });
   });
   root.getElementById('btn-update').addEventListener('click', function () {
     var label = root.getElementById('update-label');
@@ -2300,6 +2308,41 @@ def chess_get_sound(name):
     return ""
 
 
+def chess_install_update():
+    """Exposed as chess_install_update: download the latest installer and run it."""
+    import urllib.request
+
+    try:
+        info = chess_check_updates()
+        if not info.get("update"):
+            return False
+        request = urllib.request.Request(
+            "https://api.github.com/repos/justedwastaken/BortChess/releases/latest",
+            headers={"User-Agent": "BortChess"},
+        )
+        with urllib.request.urlopen(request, timeout=15) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        asset = next((a for a in data.get("assets", []) if a.get("name") == "BortChessSetup.exe"), None)
+        if not asset:
+            return False
+        target = os.path.join(tempfile.gettempdir(), "BortChessSetup-latest.exe")
+        request = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "BortChess"})
+        with urllib.request.urlopen(request, timeout=300) as response, open(target, "wb") as handle:
+            handle.write(response.read())
+        subprocess.Popen([target])
+        # The installer replaces this exe, so close the app once it has started.
+        def close():
+            time.sleep(2.0)
+            try:
+                _window.destroy()
+            except Exception:
+                pass
+        threading.Thread(target=close, daemon=True).start()
+        return True
+    except Exception:
+        return False
+
+
 def chess_set_setting(key, value):
     """Exposed to JS as window.pywebview.api.chess_set_setting."""
     key = str(key or "")
@@ -2573,6 +2616,7 @@ def main():
         chess_save_sound,
         chess_get_sound,
         chess_get_sound_set,
+        chess_install_update,
     ):
         _window.expose(handler)
 

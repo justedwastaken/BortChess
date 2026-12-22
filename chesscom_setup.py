@@ -22,7 +22,7 @@ import tkinter as tk
 from PIL import Image, ImageDraw
 
 APP_NAME = "Bort Chess.com"
-SETUP_VERSION = "2.0.0"
+SETUP_VERSION = "2.1.0"
 # Must match the AUMID used by the shell (chesscom_pc.py) and its toasts.
 AUMID = "ChessCom.Desktop"
 INSTALL_FOLDER = "ChessCom"
@@ -796,6 +796,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
 
