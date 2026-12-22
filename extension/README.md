@@ -1,4 +1,4 @@
-﻿# Bort Chess - browser extension
+# Bort Chess - browser extension
 
 The same Bort experience on mobile browsers: chess.com ad blocking, Bort navy
 surfaces, board and piece themes, and Analyze game -> Chessiro.

@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
   var boardSelect = document.getElementById('board');
   var pieceSelect = document.getElementById('pieces');
   var adblock = document.getElementById('adblock');

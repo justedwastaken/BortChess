@@ -1,8 +1,8 @@
-﻿(function () {
+(function () {
   var deadline = Date.now() + 45000;
   var stable = 0;
   function step() {
-    if (Date.now() > deadline) { return; }
+    if (Date.now() > deadline) { chrome.storage.local.remove('pendingPgn'); return; }
     if (location.pathname.indexOf('/review') !== -1) { return; }
     chrome.storage.local.get(['pendingPgn']).then(function (data) {
       var pgn = (data && data.pendingPgn) || '';

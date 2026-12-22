@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
   'use strict';
 
   // ---- Bort surfaces: chess.com greys -> Bort navy -------------------------
