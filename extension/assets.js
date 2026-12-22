@@ -2,7 +2,7 @@
 window.BORT_BOARDS = [
   {
     "value": "2025_freestyle_chess_gst.webp",
-    "label": "2025 Freestyle Chess Gst"
+    "label": "2025 Freestyle Chess GST"
   },
   {
     "value": "8_bit.webp",
@@ -38,11 +38,11 @@ window.BORT_BOARDS = [
   },
   {
     "value": "bcc_2024.webp",
-    "label": "Bcc 2024"
+    "label": "BCC 2024"
   },
   {
     "value": "bcc_2026.webp",
-    "label": "Bcc 2026"
+    "label": "BCC 2026"
   },
   {
     "value": "biel_masters_and_biel_challengers.webp",
@@ -334,11 +334,11 @@ window.BORT_BOARDS = [
   },
   {
     "value": "fide_candidates_2024.webp",
-    "label": "Fide Candidates 2024"
+    "label": "FIDE Candidates 2024"
   },
   {
     "value": "fide_world_championship_2024.webp",
-    "label": "Fide World Championship 2024"
+    "label": "FIDE World Championship 2024"
   },
   {
     "value": "generations.webp",
@@ -422,7 +422,7 @@ window.BORT_BOARDS = [
   },
   {
     "value": "kpop.webp",
-    "label": "Kpop"
+    "label": "KPOP"
   },
   {
     "value": "lichess_blue.webp",
@@ -674,7 +674,7 @@ window.BORT_BOARDS = [
   },
   {
     "value": "pogchamps_6_2025.webp",
-    "label": "Pogchamps 6 2025"
+    "label": "Pogchamps 6/2025"
   },
   {
     "value": "pogchamps_es.webp",
@@ -792,19 +792,19 @@ window.BORT_BOARDS = [
 window.BORT_PIECES = [
   {
     "value": "3d_chesskid",
-    "label": "3d Chesskid"
+    "label": "3D Chesskid"
   },
   {
     "value": "3d_plastic",
-    "label": "3d Plastic"
+    "label": "3D Plastic"
   },
   {
     "value": "3d_staunton",
-    "label": "3d Staunton"
+    "label": "3D Staunton"
   },
   {
     "value": "3d_wood",
-    "label": "3d Wood"
+    "label": "3D Wood"
   },
   {
     "value": "8_bit",
@@ -1208,7 +1208,7 @@ window.BORT_PIECES = [
   },
   {
     "value": "kpop",
-    "label": "Kpop"
+    "label": "KPOP"
   },
   {
     "value": "libra",

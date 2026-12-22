@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.11"
+VERSION = "1.12"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -53,6 +53,10 @@ BORT_SURFACE_CSS = "\n".join((
     "  --nav-hover: #1b2948 !important;",
     "}",
     "body { background-color: #090817 !important; }",
+    # Selection and focus rings otherwise stay browser-white on the dark theme.
+    "::selection { background: rgba(167, 139, 250, .45) !important; color: #fff !important; }",
+    ":focus-visible { outline-color: #a78bfa !important; }",
+    "input, select, textarea, option { color-scheme: dark; }",
     ".game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }",
     # Menu/dropdown hovers otherwise keep chess.com's brown-grey.
     "[role='menu'] [role='menuitem']:hover, [role='menu'] a:hover, [role='menu'] button:hover,",
@@ -128,6 +132,9 @@ DEFAULT_SETTINGS = {
     "eval_dark": "#403d39",
     "eval_visible": True,
     "site_mode": "auto",
+    "hide_sidebar": False,
+    "show_coordinates": True,
+    "custom_css": "",
 }
 
 # Hosts that serve ads, trackers or ad-auction plumbing on chess.com.
@@ -986,6 +993,15 @@ CLIENT_JS = r"""
       '<div class="row buttons"><button id="btn-update">Check for updates</button>' +
         '<button id="btn-last">Re-analyze last</button></div>' +
       '<div class="row"><small id="update-label" style="color:#9b96b3;font-size:11px"></small></div>' +
+      '<div class="section">Layout</div>' +
+      '<label class="row"><span><b>Hide sidebar</b></span>' +
+        '<input type="checkbox" class="switch" id="set-hide-sidebar"></label>' +
+      '<label class="row"><span><b>Coordinates</b><small>a-h / 1-8</small></span>' +
+        '<input type="checkbox" class="switch" id="set-coordinates"></label>' +
+      '<div class="row"><span><b>Custom CSS</b><small>Your own rules, applied last</small></span></div>' +
+      '<div class="row"><textarea id="set-custom-css" placeholder=".selector { color: red; }" ' +
+        'style="width:100%;height:56px;background:#0b1121;color:#f7f4ff;border:1px solid rgba(159,119,255,.19);' +
+        'border-radius:8px;padding:6px;font:11px Consolas,monospace;resize:vertical"></textarea></div>' +
       '<div class="section">Client</div>' +
       '<div class="row buttons"><button id="btn-reload">Reload</button>' +
         '<button id="btn-browser">Open in browser</button></div>' +
@@ -1093,6 +1109,49 @@ CLIENT_JS = r"""
     });
   }
 
+  var sHideSidebar = root.getElementById('set-hide-sidebar');
+  var sCoordinates = root.getElementById('set-coordinates');
+  var sCustomCss = root.getElementById('set-custom-css');
+
+  function applyExtras(values) {
+    var css = [];
+    if (values.hideSidebar) {
+      css.push('nav#sidebar-main-menu, .base-sidebar { display: none !important; }');
+    }
+    if (values.showCoordinates === false) {
+      css.push(':is(wc-chess-board, chess-board, .board) svg.coordinates { display: none !important; }');
+    }
+    if (values.customCss) { css.push(values.customCss); }
+    var el = document.getElementById('bort-extras');
+    if (!el) {
+      el = document.createElement('style');
+      el.id = 'bort-extras';
+      (document.head || document.documentElement).appendChild(el);
+    }
+    el.textContent = css.join('\n');
+  }
+
+  function pushExtras() {
+    if (!sHideSidebar) { return; }
+    applyExtras({
+      hideSidebar: sHideSidebar.checked,
+      showCoordinates: sCoordinates.checked,
+      customCss: sCustomCss.value
+    });
+  }
+
+  if (sHideSidebar) {
+    sHideSidebar.addEventListener('change', function () {
+      api('chess_set_setting', ['hide_sidebar', sHideSidebar.checked]); pushExtras();
+    });
+    sCoordinates.addEventListener('change', function () {
+      api('chess_set_setting', ['show_coordinates', sCoordinates.checked]); pushExtras();
+    });
+    sCustomCss.addEventListener('change', function () {
+      api('chess_set_setting', ['custom_css', sCustomCss.value]); pushExtras();
+    });
+  }
+
   function wireColor(input, key) {
     if (!input) { return; }
     input.addEventListener('change', function () {
@@ -1166,6 +1225,12 @@ CLIENT_JS = r"""
         sEvalDark.value = s.eval_dark || '#403d39';
         sEvalVisible.checked = s.eval_visible !== false;
         if (sSiteMode) { sSiteMode.value = s.site_mode || 'auto'; }
+        if (sHideSidebar) {
+          sHideSidebar.checked = !!s.hide_sidebar;
+          sCoordinates.checked = s.show_coordinates !== false;
+          sCustomCss.value = s.custom_css || '';
+          pushExtras();
+        }
         pushColors();
       }
       applyAdblock(!!s.adblock);
@@ -1512,6 +1577,9 @@ def chess_get_settings():
         "eval_dark": str(_settings.get("eval_dark") or "#403d39"),
         "eval_visible": bool(_settings.get("eval_visible", True)),
         "site_mode": str(_settings.get("site_mode") or "auto"),
+        "hide_sidebar": bool(_settings.get("hide_sidebar", False)),
+        "show_coordinates": bool(_settings.get("show_coordinates", True)),
+        "custom_css": str(_settings.get("custom_css") or ""),
         "version": VERSION,
         "app": APP_NAME,
         "aumid": AUMID,
@@ -1963,6 +2031,12 @@ def chess_set_setting(key, value):
         _settings["eval_visible"] = bool(value)
     elif key == "site_mode":
         _settings["site_mode"] = value if value in ("auto", "dark", "light") else "auto"
+    elif key == "hide_sidebar":
+        _settings["hide_sidebar"] = bool(value)
+    elif key == "show_coordinates":
+        _settings["show_coordinates"] = bool(value)
+    elif key == "custom_css":
+        _settings["custom_css"] = str(value or "")[:8000]
     else:
         return False
     _save_settings()
@@ -2199,6 +2273,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
 
