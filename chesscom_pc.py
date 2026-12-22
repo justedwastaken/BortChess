@@ -31,7 +31,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.9"
+VERSION = "1.9.1"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -967,6 +967,35 @@ CLIENT_JS = r"""
     });
   }
 
+  // Hide empty grey placeholder boxes (e.g. the blank square in the game-over
+  // dialog) and images without a source.
+  function hideEmptyBoxes() {
+    var containers = document.querySelectorAll(
+      '[role="dialog"], [class*="modal"], [class*="game-over"], [class*="gameover"]');
+    for (var i = 0; i < containers.length; i++) {
+      var boxes = containers[i].querySelectorAll('div, span, section');
+      for (var j = 0; j < boxes.length; j++) {
+        var el = boxes[j];
+        if (el.dataset.bortBox || (el.textContent || '').trim()) { continue; }
+        if (el.querySelector('img, svg, canvas, video, iframe, button, a, input, textarea')) { continue; }
+        var rect = el.getBoundingClientRect();
+        if (rect.width < 12 || rect.height < 12) { continue; }
+        var match = getComputedStyle(el).backgroundColor.match(
+          /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (!match) { continue; }
+        var r = +match[1], g = +match[2], b = +match[3];
+        var alpha = match[4] === undefined ? 1 : +match[4];
+        if (alpha < 0.05 || Math.max(r, g, b) - Math.min(r, g, b) > 18) { continue; }  // grey only
+        el.style.setProperty('display', 'none', 'important');
+        el.dataset.bortBox = '1';
+      }
+    }
+    var images = document.querySelectorAll('img');
+    for (var k = 0; k < images.length; k++) {
+      if (!images[k].getAttribute('src')) { images[k].style.display = 'none'; }
+    }
+  }
+
   applyBrand();
   applyBortChrome();
 
@@ -1175,6 +1204,7 @@ CLIENT_JS = r"""
     if (adblockOn && !document.getElementById('bort-adblock-css')) { applyAdblock(true); }
     applySurfaces();
     if (adblockOn) { hideUpsells(); }
+    hideEmptyBoxes();
     if (boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
     applyBrand();
@@ -1820,4 +1850,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
