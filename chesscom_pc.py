@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.10"
+VERSION = "1.11"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -127,6 +127,7 @@ DEFAULT_SETTINGS = {
     "eval_light": "#f0f0f0",
     "eval_dark": "#403d39",
     "eval_visible": True,
+    "site_mode": "auto",
 }
 
 # Hosts that serve ads, trackers or ad-auction plumbing on chess.com.
@@ -797,6 +798,25 @@ CLIENT_JS = r"""
   }
 
   // ---- Site accent colours + evaluation bar --------------------------------
+  // Light variant of the Bort surfaces, used when chess.com is in light mode.
+  var LIGHT_SURFACE_CSS = [
+    ':root, body {',
+    '  --theme-background-color: #f7f4ff !important;',
+    '  --color-bg-surface: #ffffff !important;',
+    '  --color-bg-panel: rgba(248, 245, 255, .92) !important;',
+    '  --color-bg-hover: rgba(120, 80, 220, .1) !important;',
+    '  --color-surface-hover: rgba(120, 80, 220, .1) !important;',
+    '  --nav-hover: #ece6ff !important;',
+    '}',
+    'body { background-color: #f7f4ff !important; }',
+    '.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #f1ecff !important; }'
+  ].join('\n');
+
+  function siteIsLight() {
+    var cls = ((document.documentElement.className || '') + ' ' + (document.body.className || '')).toLowerCase();
+    return /\blight(-mode)?\b/.test(cls) && !/\bdark(-mode)?\b/.test(cls);
+  }
+
   function applyColors(colors) {
     colors = colors || {};
     var primary = colors.primary || '#a65cff';
@@ -817,6 +837,15 @@ CLIENT_JS = r"""
     if (colors.evalVisible === false) {
       css.push('[class*="evaluation-bar"], [class*="evaluationbar"] { display: none !important; }');
     }
+    var mode = colors.mode || 'auto';
+    var light = mode === 'light' || (mode === 'auto' && siteIsLight());
+    var surfaces = document.getElementById('bort-surfaces');
+    if (!surfaces) {
+      surfaces = document.createElement('style');
+      surfaces.id = 'bort-surfaces';
+      (document.head || document.documentElement).appendChild(surfaces);
+    }
+    surfaces.textContent = light ? LIGHT_SURFACE_CSS : SURFACE_CSS;
     var el = document.getElementById('bort-colors');
     if (!el) {
       el = document.createElement('style');
@@ -932,6 +961,10 @@ CLIENT_JS = r"""
       '<input type="file" id="file-pieces" accept="image/*" multiple style="display:none">' +
       '<div class="row"><small>Pieces: name the files wp, wn, wb, wr, wq, wk, bp, bn, bb, br, bq, bk.</small></div>' +
       '<div class="section">Colors</div>' +
+      '<div class="row"><span><b>Site mode</b><small>Follow chess.com, or force</small></span>' +
+        '<select id="set-site-mode" style="background:#0b1121;color:#f7f4ff;border:1px solid rgba(159,119,255,.19);' +
+          'border-radius:8px;padding:5px 6px;font-family:inherit;font-size:12px">' +
+          '<option value="auto">Auto</option><option value="dark">Dark</option><option value="light">Light</option></select></div>' +
       '<div class="row"><span><b>Primary</b><small>Buttons and accents</small></span>' +
         '<input type="color" id="set-primary" style="width:44px;height:26px;border:0;background:none;padding:0"></div>' +
       '<div class="row"><span><b>Secondary</b><small>Links</small></span>' +
@@ -939,6 +972,7 @@ CLIENT_JS = r"""
       '<div class="section">Evaluation bar</div>' +
       '<label class="row"><span><b>Show evaluation bar</b></span>' +
         '<input type="checkbox" class="switch" id="set-eval-visible"></label>' +
+      '<div class="row buttons"><button id="btn-reset-colors">Reset colors</button></div>' +
       '<div class="row"><span><b>Bar colors</b><small>White / Black</small></span>' +
         '<span style="display:flex;gap:6px">' +
           '<input type="color" id="set-eval-light" style="width:36px;height:26px;border:0;background:none;padding:0">' +
@@ -985,6 +1019,7 @@ CLIENT_JS = r"""
   function pushColors() {
     if (!sPrimary) { return; }
     applyColors({
+      mode: sSiteMode ? sSiteMode.value : 'auto',
       primary: sPrimary.value,
       secondary: sSecondary.value,
       evalLight: sEvalLight.value,
@@ -1004,6 +1039,7 @@ CLIENT_JS = r"""
     reader.onload = function () {
       api('chess_save_image', ['custom_board', reader.result]).then(function (path) {
         if (!path) { return; }
+        delete boardCssCache['Custom'];
         applyBoardTheme('Custom');
         api('chess_set_setting', ['board_theme', 'Custom']);
       });
@@ -1025,6 +1061,7 @@ CLIENT_JS = r"""
             if (path) { saved++; }
             pending--;
             if (pending === 0 && saved) {
+              delete pieceCssCache['Custom'];
               applyPieceTheme('Custom');
               api('chess_set_setting', ['piece_theme', 'Custom']);
             }
@@ -1034,6 +1071,27 @@ CLIENT_JS = r"""
       })(files[i], code);
     }
   });
+
+  var sSiteMode = root.getElementById('set-site-mode');
+  if (sSiteMode) {
+    sSiteMode.addEventListener('change', function () {
+      api('chess_set_setting', ['site_mode', sSiteMode.value]);
+      pushColors();
+    });
+  }
+  var resetColors = root.getElementById('btn-reset-colors');
+  if (resetColors) {
+    resetColors.addEventListener('click', function () {
+      var defaults = { 'set-primary': ['primary_color', '#a65cff'], 'set-secondary': ['secondary_color', '#4769ff'],
+                       'set-eval-light': ['eval_light', '#f0f0f0'], 'set-eval-dark': ['eval_dark', '#403d39'] };
+      Object.keys(defaults).forEach(function (id) {
+        var input = root.getElementById(id);
+        if (input) { input.value = defaults[id][1]; api('chess_set_setting', [defaults[id][0], defaults[id][1]]); }
+      });
+      if (sSiteMode) { sSiteMode.value = 'auto'; api('chess_set_setting', ['site_mode', 'auto']); }
+      pushColors();
+    });
+  }
 
   function wireColor(input, key) {
     if (!input) { return; }
@@ -1107,6 +1165,7 @@ CLIENT_JS = r"""
         sEvalLight.value = s.eval_light || '#f0f0f0';
         sEvalDark.value = s.eval_dark || '#403d39';
         sEvalVisible.checked = s.eval_visible !== false;
+        if (sSiteMode) { sSiteMode.value = s.site_mode || 'auto'; }
         pushColors();
       }
       applyAdblock(!!s.adblock);
@@ -1452,6 +1511,7 @@ def chess_get_settings():
         "eval_light": str(_settings.get("eval_light") or "#f0f0f0"),
         "eval_dark": str(_settings.get("eval_dark") or "#403d39"),
         "eval_visible": bool(_settings.get("eval_visible", True)),
+        "site_mode": str(_settings.get("site_mode") or "auto"),
         "version": VERSION,
         "app": APP_NAME,
         "aumid": AUMID,
@@ -1833,6 +1893,11 @@ def chess_save_image(name, data_url):
     folder = os.path.join(_data_dir(), "custom")
     try:
         os.makedirs(folder, exist_ok=True)
+        for old_ext in ("png", "jpg", "webp", "gif"):  # one file per name, any format
+            try:
+                os.remove(os.path.join(folder, str(name) + "." + old_ext))
+            except OSError:
+                pass
         path = os.path.join(folder, str(name) + "." + ext)
         with open(path, "wb") as handle:
             handle.write(base64.b64decode(match.group(2)))
@@ -1896,6 +1961,8 @@ def chess_set_setting(key, value):
         _settings[key] = color.lower()
     elif key == "eval_visible":
         _settings["eval_visible"] = bool(value)
+    elif key == "site_mode":
+        _settings["site_mode"] = value if value in ("auto", "dark", "light") else "auto"
     else:
         return False
     _save_settings()
@@ -2132,6 +2199,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
 
