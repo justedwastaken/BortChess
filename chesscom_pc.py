@@ -699,12 +699,19 @@ CLIENT_JS = r"""
         updatePieceUi();
         return;
       }
-      var css = Object.keys(images).map(function (code) {
+      // Two layers of override: the CSS variables chess.com uses to feed piece
+      // images to every board surface, and the .piece classes themselves.
+      var variableRules = Object.keys(images).map(function (code) {
+        return '  --theme-piece-set-' + code + ': url("' + images[code] + '") !important;';
+      }).join('\n');
+      var classRules = Object.keys(images).map(function (code) {
         return '.piece.' + code + ', .promotion-piece.' + code + ' { ' +
           'background-image: url("' + images[code] + '") !important; ' +
           'background-size: contain !important; background-position: center !important; ' +
           'background-repeat: no-repeat !important; }';
       }).join('\n');
+      var css = ':root, body, wc-chess-board, chess-board, #board, .board {\n' +
+        variableRules + '\n}\n' + classRules;
       var style = document.getElementById('bort-piece-theme');
       if (!style) {
         style = document.createElement('style');
@@ -719,6 +726,7 @@ CLIENT_JS = r"""
   if (window.__bortClientUI) { return; }
   window.__bortClientUI = true;
   window.__bortApplyBoardTheme = applyBoardTheme;
+  window.__bortApplyPieceTheme = applyPieceTheme;
 
   function api(name, args) {
     return new Promise(function (resolve) {

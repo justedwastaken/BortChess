@@ -129,10 +129,11 @@ The app wears the Bort look from `bortmc.de` and `mail.bortmc.de`: deep navy
 ### Board and piece themes
 
 The pickers in the settings panel are purely local. chess.com paints the whole
-8×8 checkerboard as one background image on the board element and draws pieces
-as `.piece.<code>` elements, so a selected theme replaces those images
-(`background-image: … !important`). Highlights, arrows and move hints are
-separate layers and are left alone; “Default” removes the override.
+8×8 checkerboard as one background image on the board element and feeds pieces
+through `--theme-piece-set-*` variables and `.piece.<code>` elements, so a
+selected theme overrides both layers (`background-image` / the variables with
+`!important`). Highlights, arrows and move hints are separate layers and are
+left alone; “Default” removes the override.
 
 When a board is applied, the coordinate colours are recomputed from the
 texture's average light/dark square colours so the a–h/1–8 labels stay readable
