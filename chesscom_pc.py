@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.12"
+VERSION = "1.12.1"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -385,15 +385,25 @@ def _install_adblock(core):
         # Paint the Bort navy before chess.com's own styles render (no grey flash).
         early = (
             "(function(){var t=null;"
+            "var obs=null;"
             "function add(){"
             "  if(!document.getElementById('bort-surfaces')){var el=document.createElement('style');"
             "    el.id='bort-surfaces';el.textContent=%s;(document.head||document.documentElement).appendChild(el);}"
             "  var logo=document.querySelector('.sidebar-logo-image');"
-            "  if(logo&&!logo.querySelector('.bort-brand')){logo.style.visibility='hidden';}"
+            "  if(logo&&!logo.querySelector('.bort-brand')){"
+            "    logo.style.visibility='hidden';"
+            "    if(!window.__bortLogoRestore){window.__bortLogoRestore=setTimeout(function(){"
+            "      var l=document.querySelector('.sidebar-logo-image');"
+            "      if(l&&!l.querySelector('.bort-brand')){l.style.visibility='';}"
+            "    },10000);}"
+            "  }"
             "}"
             "function schedule(){if(t){return;}t=setTimeout(function(){t=null;add();},250);}"
             "add();document.addEventListener('DOMContentLoaded',add);"
-            "try{new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}"
+            "try{obs=new MutationObserver(function(){"
+            "  if(document.querySelector('.bort-brand')&&obs){obs.disconnect();obs=null;return;}"
+            "  schedule();"
+            "});obs.observe(document.documentElement,{childList:true,subtree:true});}catch(e){}"
             "})();"
             % json.dumps(BORT_SURFACE_CSS)
         )
@@ -716,6 +726,7 @@ CLIENT_JS = r"""
       var img = new Image();
       img.onerror = function () {
         boardTheme = 'Default';
+        if (style && style.parentNode) { style.parentNode.removeChild(style); }
         updateBoardUi();
       };
       img.onload = function () {
@@ -2154,7 +2165,7 @@ def _check_updates_async():
     def run():
         time.sleep(6)  # let the window come up first
         info = chess_check_updates()
-        if info.get("update") and info.get("latest"):
+        if info.get("update") and info.get("latest") and _notifications_enabled():
             show_windows_notification(
                 APP_NAME,
                 "Update available: v" + str(info["latest"]) + " (you have v" + str(info["current"]) + ")",
@@ -2273,6 +2284,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
 
