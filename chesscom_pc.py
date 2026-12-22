@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "2.2.3"
+VERSION = "2.2.4"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -63,6 +63,10 @@ BORT_SURFACE_CSS = "\n".join((
     "[class*='dropdown'] a:hover, [class*='dropdown'] button:hover,",
     "[class*='menu'] [class*='item']:hover, [class*='nav'] [class*='link']:hover {",
     "  background-color: rgba(148, 95, 255, .16) !important;",
+    "}",
+    # Clocks and move timers: white text everywhere, on a Bort chip.
+    "[class*='clock'], [class*='move-time'] {",
+    "  color: #ffffff !important; background-color: #17142f !important;",
     "}",
 ))
 
@@ -1517,6 +1521,32 @@ CLIENT_JS = r"""
 
   // Any neutral (grey/brown/white) surface gets a Bort tone, and light text, so
   // nothing behind text can stay chess.com-coloured or unreadable.
+  // If an element still has light text on a light background (player names,
+  // ratings), flip the text to a dark Bort tone.
+  function fixContrast() {
+    var nodes = document.querySelectorAll('span, div, a, b, strong, small, p, td');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.dataset.bortContrast || (el.closest && (el.closest('#bort-client-root') ||
+          el.closest('wc-chess-board, chess-board, #board')))) { continue; }
+      if (el.children.length > 2) { continue; }
+      var fg = parseColor(getComputedStyle(el).color);
+      if (!fg || (fg[0] + fg[1] + fg[2]) / 3 < 160) { el.dataset.bortContrast = '1'; continue; }
+      var bg = null;
+      var parent = el;
+      for (var depth = 0; parent && depth < 8 && !bg; depth++, parent = parent.parentElement) {
+        var match = getComputedStyle(parent).backgroundColor.match(
+          /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (match && (match[4] === undefined || +match[4] > 0.5)) { bg = [+match[1], +match[2], +match[3]]; }
+      }
+      if (!bg) { bg = [9, 8, 23]; }
+      if ((bg[0] + bg[1] + bg[2]) / 3 > 150) {
+        el.style.setProperty('color', '#17142f', 'important');
+      }
+      el.dataset.bortContrast = '1';
+    }
+  }
+
   function paintLightSurfaces() {
     var light = document.documentElement.classList.contains('light-mode') ||
                 document.body.classList.contains('light-mode');
@@ -1824,6 +1854,7 @@ CLIENT_JS = r"""
     hideEmptyBoxes();
     remapThemeVariables();
     paintLightSurfaces();
+    fixContrast();
     watchBoardSounds();
     if (boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
