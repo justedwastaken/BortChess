@@ -21,8 +21,8 @@ import tkinter as tk
 
 from PIL import Image, ImageDraw
 
-APP_NAME = "Bort Chess.com"
-SETUP_VERSION = "2.1.1"
+APP_NAME = "Bort Chess"
+SETUP_VERSION = "2.1.2"
 # Must match the AUMID used by the shell (chesscom_pc.py) and its toasts.
 AUMID = "ChessCom.Desktop"
 INSTALL_FOLDER = "ChessCom"
@@ -696,6 +696,8 @@ def install(post):
     for legacy in (
         os.path.join(start_menu, "Chess.com.lnk"),
         os.path.join(desktop, "Chess.com.lnk"),
+        os.path.join(start_menu, "Bort Chess.com.lnk"),
+        os.path.join(desktop, "Bort Chess.com.lnk"),
     ):
         try:
             os.remove(legacy)
@@ -750,6 +752,8 @@ def install(post):
             f'del "%USERPROFILE%\\Desktop\\{APP_NAME}.lnk" 2>nul\r\n'
             'del "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Chess.com.lnk" 2>nul\r\n'
             'del "%USERPROFILE%\\Desktop\\Chess.com.lnk" 2>nul\r\n'
+            'del "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Bort Chess.com.lnk" 2>nul\r\n'
+            'del "%USERPROFILE%\\Desktop\\Bort Chess.com.lnk" 2>nul\r\n'
             'reg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ChessCom" /f 2>nul\r\n'
             f'reg delete "HKCU\\Software\\Classes\\AppUserModelId\\{AUMID}" /f 2>nul\r\n'
             f'reg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\{AUMID}" /f 2>nul\r\n'
