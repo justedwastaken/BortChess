@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bort Chess",
-  "version": "1.0.0",
+  "version": "2.2.3",
   "description": "Bort-themed enhancements for chess.com: ad blocking, board and piece themes, and one-click Chessiro analysis.",
   "permissions": [
     "storage",
@@ -10,7 +10,8 @@
   ],
   "host_permissions": [
     "https://www.chess.com/*",
-    "https://chessiro.com/*"
+    "https://chessiro.com/*",
+    "https://api.github.com/*"
   ],
   "background": {
     "service_worker": "background.js"

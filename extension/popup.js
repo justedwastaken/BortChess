@@ -29,3 +29,29 @@
   boardSelect.addEventListener('change', function () { chrome.storage.sync.set({ board: boardSelect.value }); });
   pieceSelect.addEventListener('change', function () { chrome.storage.sync.set({ piece: pieceSelect.value }); });
 })();
+
+  // The browser cannot update an unpacked extension from git, but we can tell
+  // the user when the published release is newer than what is installed.
+  var updateButton = document.getElementById('check-update');
+  var updateStatus = document.getElementById('update-status');
+  if (updateButton) {
+    updateButton.addEventListener('click', function () {
+      updateStatus.textContent = 'Checking...';
+      fetch('https://api.github.com/repos/justedwastaken/BortChess/releases/latest')
+        .then(function (response) { return response.json(); })
+        .then(function (data) {
+          var latest = String(data.tag_name || '').replace(/^v/, '');
+          var current = chrome.runtime.getManifest().version;
+          if (!latest) { updateStatus.textContent = 'Could not read the latest release.'; return; }
+          if (latest === current) { updateStatus.textContent = 'Up to date (v' + current + ').'; return; }
+          updateStatus.innerHTML = '';
+          var link = document.createElement('a');
+          link.href = data.html_url;
+          link.target = '_blank';
+          link.style.color = '#9f77ff';
+          link.textContent = 'v' + latest + ' available - open the release';
+          updateStatus.appendChild(link);
+        })
+        .catch(function () { updateStatus.textContent = 'Update check failed.'; });
+    });
+  }
