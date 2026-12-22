@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "2.2.2"
+VERSION = "2.2.3"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -2584,11 +2584,7 @@ def _on_loaded():
         pass
     host = (urlparse(url).hostname or "").lower()
     if host == "chessiro.com" or host.endswith(".chessiro.com"):
-        # Analysis view: Bort exit controls + submit the PGN we came with.
-        try:
-            _window.evaluate_js(BACK_JS)
-        except Exception:
-            pass
+        # Analysis view: submit the PGN we came with.
         if _pending_pgn:
             pgn, _pending_pgn = _pending_pgn, ""
             threading.Thread(target=_inject_pgn, args=(_window, pgn), daemon=True).start()

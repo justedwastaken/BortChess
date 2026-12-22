@@ -222,7 +222,8 @@
     event.preventDefault();
     event.stopPropagation();
     extractPgn(function (pgn) {
-      if (pgn) { chrome.runtime.sendMessage({ type: 'analyze', pgn: pgn }); }
+      if (!pgn) { return; }
+      chrome.storage.local.set({ pendingPgn: pgn }).then(showChessiroOverlay);
     });
   }, true);
 
@@ -322,6 +323,28 @@
     fillGrid(shadow.getElementById('piece-grid'), window.BORT_PIECES || [], function (value) {
       chrome.storage.sync.set({ piece: value });
     }, function (value) { return chrome.runtime.getURL('pieces/' + value + '/wn.webp'); });
+  }
+
+
+  // Chessiro embedded over chess.com instead of a new tab.
+  function showChessiroOverlay() {
+    if (document.getElementById('bort-chessiro-overlay')) { return; }
+    var host = document.createElement('div');
+    host.id = 'bort-chessiro-overlay';
+    host.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:#090817;';
+    var frame = document.createElement('iframe');
+    frame.src = 'https://chessiro.com/game/pgn';
+    frame.style.cssText = 'width:100%;height:100%;border:0;background:#fff;';
+    var close = document.createElement('button');
+    close.textContent = '\u00d7';
+    close.title = 'Close analysis';
+    close.style.cssText = 'position:absolute;top:12px;right:14px;z-index:2;width:34px;height:34px;' +
+      'border-radius:9px;border:1px solid rgba(255,91,123,.4);background:rgba(20,16,40,.9);' +
+      'color:#ff9aac;font-size:18px;line-height:1;cursor:pointer;';
+    close.addEventListener('click', function () { host.remove(); });
+    host.appendChild(frame);
+    host.appendChild(close);
+    document.documentElement.appendChild(host);
   }
 
   buildBortPanel();
