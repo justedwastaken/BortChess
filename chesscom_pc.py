@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.13"
+VERSION = "1.13.1"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -52,7 +52,7 @@ BORT_SURFACE_CSS = "\n".join((
     "  --color-bg-active: rgba(148, 95, 255, .2) !important;",
     "  --nav-hover: #1b2948 !important;",
     "}",
-    "body { background-color: #090817 !important; }",
+    "html, body { background-color: #090817 !important; background-image: none !important; }",
     # Selection and focus rings otherwise stay browser-white on the dark theme.
     "::selection { background: rgba(167, 139, 250, .45) !important; color: #fff !important; }",
     ":focus-visible { outline-color: #a78bfa !important; }",
@@ -1423,6 +1423,31 @@ CLIENT_JS = r"""
     });
   }
 
+  // Repaint chess.com's brown/grey surfaces (page, panels, hover flyouts) to
+  // the Bort palette. Works by colour, so it does not depend on their class
+  // names - which change often and are not documented anywhere.
+  function repaintSurfaces() {
+    var light = document.documentElement.classList.contains('light-mode') ||
+                document.body.classList.contains('light-mode');
+    var nodes = document.querySelectorAll('body, div, ul, ol, li, aside, nav, section, header, footer, form');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.dataset.bortPainted || el.closest('#bort-client-root')) { continue; }
+      var match = getComputedStyle(el).backgroundColor.match(
+        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      if (!match) { continue; }
+      var r = +match[1], g = +match[2], b = +match[3];
+      var alpha = match[4] === undefined ? 1 : +match[4];
+      if (alpha < 0.5) { continue; }
+      var max = Math.max(r, g, b), min = Math.min(r, g, b);
+      if (max - min > 24 || r < 22 || r > 72) { continue; }  // chess.com dark warm greys
+      var rect = el.getBoundingClientRect();
+      if (rect.width < 60 || rect.height < 30) { continue; }
+      el.style.setProperty('background-color', light ? (r >= 45 ? '#f7f4ff' : '#ffffff') : (r >= 45 ? '#090817' : '#17142f'), 'important');
+      el.dataset.bortPainted = '1';
+    }
+  }
+
   // Hide empty grey placeholder boxes (e.g. the blank square in the game-over
   // dialog) and images without a source.
   function hideEmptyBoxes() {
@@ -1688,6 +1713,7 @@ CLIENT_JS = r"""
     applySurfaces();
     if (adblockOn) { hideUpsells(); }
     hideEmptyBoxes();
+    repaintSurfaces();
     watchBoardSounds();
     if (boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
@@ -2503,6 +2529,8 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
 
 
 
