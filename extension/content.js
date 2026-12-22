@@ -31,6 +31,73 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
+
+  // Remap chess.com's own theme variables (name-aware) and repaint any neutral
+  // surface that slips through, so the extension matches the desktop client.
+  function parseColor(value) {
+    var hex = value.match(/^#([0-9a-f]{6})$/i);
+    if (hex) { var n = parseInt(hex[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+    var rgb = value.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/);
+    return rgb ? [+rgb[1], +rgb[2], +rgb[3]] : null;
+  }
+
+  function bortTone(name, color) {
+    var r = color[0], g = color[1], b = color[2];
+    if (Math.max(r, g, b) - Math.min(r, g, b) > 30) { return null; }
+    var lum = (r + g + b) / 3;
+    if (/border|line|divider|outline|ring/i.test(name)) { return 'rgba(159,117,255,.28)'; }
+    if (/text|fg|foreground|icon|label|link|title|heading|copy/i.test(name)) {
+      return lum < 110 ? '#9b96b3' : '#f7f4ff';
+    }
+    if (/bg|background|surface|panel|card|input|button|hover|active|row|menu|dropdown|modal|overlay|chip|badge|fill|elevated|tooltip|skeleton/i.test(name)) {
+      if (lum < 55) { return '#090817'; }
+      if (lum < 120) { return '#17142f'; }
+      return '#241a4a';
+    }
+    return null;
+  }
+
+  var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|green|red|yellow|blue|orange|teal|gold)/i;
+
+  function remapThemeVariables() {
+    if (document.getElementById('bort-var-theme')) { return; }
+    var computed = getComputedStyle(document.documentElement);
+    var rules = [];
+    for (var i = 0; i < computed.length; i++) {
+      var name = computed[i];
+      if (name.indexOf('--') !== 0 || SKIP_VARS.test(name)) { continue; }
+      var color = parseColor(computed.getPropertyValue(name).trim());
+      if (!color) { continue; }
+      var tone = bortTone(name, color);
+      if (tone) { rules.push(name + ': ' + tone + ' !important;'); }
+    }
+    if (!rules.length) { return; }
+    var el = document.createElement('style');
+    el.id = 'bort-var-theme';
+    el.textContent = ':root, body { ' + rules.join(' ') + ' }';
+    (document.head || document.documentElement).appendChild(el);
+  }
+
+  function paintNeutralSurfaces() {
+    var nodes = document.querySelectorAll('div, section, article, li, ul, ol, tr, td, th, header, aside, nav, button, span, p');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.dataset.bortRepaint || el.closest('wc-chess-board, chess-board, #board')) { continue; }
+      var match = getComputedStyle(el).backgroundColor.match(
+        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      if (!match) { continue; }
+      var r = +match[1], g = +match[2], b = +match[3];
+      var alpha = match[4] === undefined ? 1 : +match[4];
+      if (alpha < 0.35 || Math.max(r, g, b) - Math.min(r, g, b) > 26) { continue; }
+      var rect = el.getBoundingClientRect();
+      if (rect.width * rect.height < 1200) { continue; }
+      var lum = (r + g + b) / 3;
+      el.style.setProperty('background-color', lum < 55 ? '#090817' : (lum < 120 ? '#17142f' : '#241a4a'), 'important');
+      el.style.setProperty('color', '#f7f4ff', 'important');
+      el.dataset.bortRepaint = '1';
+    }
+  }
+
   function hideUpsells() {
     var nodes = document.querySelectorAll('a, button');
     for (var i = 0; i < nodes.length; i++) {
@@ -98,6 +165,8 @@
   setInterval(function () {
     if (settings.adblock) { inject('bort-ads', AD_CSS); hideUpsells(); }
     inject('bort-surfaces', SURFACE_CSS);
+    remapThemeVariables();
+    paintNeutralSurfaces();
     brand();
     if (!document.getElementById('bort-board') && settings.board) { applyBoard(settings.board); }
     if (!document.getElementById('bort-pieces') && settings.piece) { applyPiece(settings.piece); }

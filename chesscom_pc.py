@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "2.2.1"
+VERSION = "2.2.2"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -1515,11 +1515,13 @@ CLIENT_JS = r"""
     (document.head || document.documentElement).appendChild(el);
   }
 
+  // Any neutral (grey/brown/white) surface gets a Bort tone, and light text, so
+  // nothing behind text can stay chess.com-coloured or unreadable.
   function paintLightSurfaces() {
     var light = document.documentElement.classList.contains('light-mode') ||
                 document.body.classList.contains('light-mode');
     if (light) { return; }
-    var nodes = document.querySelectorAll('div, section, article, li, tr, td, header, aside, nav, button');
+    var nodes = document.querySelectorAll('div, section, article, li, ul, ol, tr, td, th, header, aside, nav, button, span, p, h1, h2, h3, h4');
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
       if (el.dataset.bortRepaint || (el.closest && (el.closest('#bort-client-root') ||
@@ -1529,10 +1531,13 @@ CLIENT_JS = r"""
       if (!match) { continue; }
       var r = +match[1], g = +match[2], b = +match[3];
       var alpha = match[4] === undefined ? 1 : +match[4];
-      if (alpha < 0.5 || Math.min(r, g, b) < 232) { continue; }  // near-white only
+      if (alpha < 0.35) { continue; }
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 26) { continue; }  // neutral only
       var rect = el.getBoundingClientRect();
-      if (rect.width * rect.height < 3000) { continue; }
-      el.style.setProperty('background-color', '#17142f', 'important');
+      if (rect.width * rect.height < 1200) { continue; }
+      var lum = (r + g + b) / 3;
+      var tone = lum < 55 ? '#090817' : (lum < 120 ? '#17142f' : '#241a4a');
+      el.style.setProperty('background-color', tone, 'important');
       el.style.setProperty('color', '#f7f4ff', 'important');
       el.dataset.bortRepaint = '1';
     }
