@@ -1,4 +1,4 @@
-﻿"""Chess.com Desktop Setup - installs the shell into %LOCALAPPDATA%\\ChessCom.
+"""Chess.com Desktop Setup - installs the shell into %LOCALAPPDATA%\\ChessCom.
 
 A PyInstaller-packaged Tkinter app that embeds dist/ChessComWeb.exe as data.
 All work runs on a worker thread; progress events are pushed through a queue
@@ -22,7 +22,7 @@ import tkinter as tk
 from PIL import Image, ImageDraw
 
 APP_NAME = "Bort Chess.com"
-SETUP_VERSION = "2.1.0"
+SETUP_VERSION = "2.1.1"
 # Must match the AUMID used by the shell (chesscom_pc.py) and its toasts.
 AUMID = "ChessCom.Desktop"
 INSTALL_FOLDER = "ChessCom"
@@ -33,13 +33,13 @@ STEP_PAUSE = 0.35  # small pause per step so the progress UI is actually readabl
 # (title, text while running, text when done)
 STEPS = [
     ("Copying app files",
-     "Copying application filesâ€¦",
+     "Copying application files...",
      "Application files are in place."),
     ("Creating shortcuts",
-     "Adding Desktop and Start Menu shortcutsâ€¦",
+     "Adding Desktop and Start Menu shortcuts...",
      "Desktop and Start Menu shortcuts created."),
     ("Registering with Windows",
-     "Registering with Apps & Featuresâ€¦",
+     "Registering with Apps & Features...",
      "Windows registration complete."),
 ]
 
@@ -430,7 +430,7 @@ class StepRow:
 class InstallerUI:
     def __init__(self, root):
         self.root = root
-        root.title("Bort Chess.com Setup")
+        root.title("Bort Chess Setup")
         root.resizable(False, False)
         root.configure(bg=BG)
         try:
@@ -483,11 +483,11 @@ class InstallerUI:
         c.create_image(0, 0, image=self.background, anchor="nw")
 
         # Header.
-        c.create_text(88, 43, text="Bort Chess.com", anchor="w", fill="#B6A0FF",
+        c.create_text(88, 43, text="Bort Chess Setup", anchor="w", fill="#B6A0FF",
                       font=("Segoe UI", 13, "bold"))
         c.create_text(88, 63, text="The PC chess client for chess.com.",
                       anchor="w", fill=LABEL, font=("Segoe UI", 8))
-        c.create_text(645, 52, text=f"Desktop setup  Â·  v{SETUP_VERSION}", fill=MUTED,
+        c.create_text(645, 52, text=f"Desktop setup  -  v{SETUP_VERSION}", fill=MUTED,
                       font=("Segoe UI", 8, "bold"))
 
         # Card heading.
@@ -516,10 +516,10 @@ class InstallerUI:
 
         # Footer.
         c.create_text(30, BTN_Y + BTN_H // 2,
-                      text="Per-user install  Â·  Uses the WebView2 runtime already on Windows",
+                      text="Per-user install  -  Uses the WebView2 runtime already on Windows",
                       anchor="w", fill=LABEL, font=("Segoe UI", 9))
         self.close_btn = Button(self, 454, BTN_Y, 92, BTN_H, "Close", self._shutdown, False)
-        self.open_btn = Button(self, 556, BTN_Y, 174, BTN_H, "Open Bort Chess  â†’",
+        self.open_btn = Button(self, 556, BTN_Y, 174, BTN_H, "Open Bort Chess  ->",
                                self.open_app, True)
 
     # -- animation ------------------------------------------------------------
@@ -612,7 +612,7 @@ class InstallerUI:
         self.spinning = False
         if self.active_step is not None:
             self.rows[self.active_step].set_state("error")
-        message = message if len(message) <= 140 else message[:137] + "â€¦"
+        message = message if len(message) <= 140 else message[:137] + "..."
         c = self.canvas
         c.itemconfig(self.title_id, text="Setup couldn't finish.")
         c.itemconfig(self.subtitle_id, text=message, fill=RED)
