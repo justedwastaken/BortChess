@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.13.1"
+VERSION = "2.0.0"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -1010,6 +1010,7 @@ CLIENT_JS = r"""
         '<input type="checkbox" class="switch" id="set-keepawake"></label>' +
       '<div class="row buttons"><button id="btn-update">Check for updates</button>' +
         '<button id="btn-last">Re-analyze last</button></div>' +
+      '<div class="row buttons"><button id="btn-copy-pgn">Copy last PGN</button></div>' +
       '<div class="row"><small id="update-label" style="color:#9b96b3;font-size:11px"></small></div>' +
       '<div class="section">Sounds</div>' +
       '<label class="row"><span><b>Custom sounds</b><small>Move, capture and check</small></span>' +
@@ -1448,6 +1449,58 @@ CLIENT_JS = r"""
     }
   }
 
+  // Remap chess.com's OWN theme variables: every grey/brown custom property on
+  // :root is rewritten to the matching Bort tone. This changes the page's real
+  // palette instead of painting over individual buttons.
+  function parseColor(value) {
+    var hex = value.match(/^#([0-9a-f]{6})$/i);
+    if (hex) {
+      var n = parseInt(hex[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    var rgb = value.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/);
+    return rgb ? [+rgb[1], +rgb[2], +rgb[3]] : null;
+  }
+
+  function bortTone(color) {
+    var r = color[0], g = color[1], b = color[2];
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    if (max - min > 30) { return null; }  // only neutral chess.com greys/browns
+    var lum = (r + g + b) / 3;
+    if (lum < 35) { return '#100d25'; }
+    if (lum < 50) { return '#17142f'; }
+    if (lum < 62) { return '#241a4a'; }
+    if (lum < 80) { return '#3a2b5e'; }
+    if (lum < 130) { return '#6f6a85'; }
+    if (lum < 190) { return '#9b96b3'; }
+    return '#f7f4ff';
+  }
+
+  // Never touch chess/game colours - only the chrome palette.
+  var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|green|red|yellow|blue|orange|teal|gold)/i;
+
+  function remapThemeVariables() {
+    if (document.getElementById('bort-var-theme')) { return; }  // once per page
+    var light = document.documentElement.classList.contains('light-mode') ||
+                document.body.classList.contains('light-mode');
+    if (light) { return; }
+    var computed = getComputedStyle(document.documentElement);
+    var rules = [];
+    for (var i = 0; i < computed.length; i++) {
+      var name = computed[i];
+      if (name.indexOf('--') !== 0 || SKIP_VARS.test(name)) { continue; }
+      var color = parseColor(computed.getPropertyValue(name).trim());
+      if (!color) { continue; }
+      var tone = bortTone(color);
+      if (tone) { rules.push(name + ': ' + tone + ' !important;'); }
+    }
+    if (!rules.length) { return; }
+    var el = document.createElement('style');
+    el.id = 'bort-var-theme';
+    el.textContent = ':root, body { ' + rules.join(' ') + ' }';
+    (document.head || document.documentElement).appendChild(el);
+  }
+
   // Hide empty grey placeholder boxes (e.g. the blank square in the game-over
   // dialog) and images without a source.
   function hideEmptyBoxes() {
@@ -1524,6 +1577,13 @@ CLIENT_JS = r"""
       label.textContent = info.update
         ? 'v' + info.latest + ' available (you have v' + info.current + ')'
         : 'Up to date (v' + info.current + ')';
+    });
+  });
+  root.getElementById('btn-copy-pgn').addEventListener('click', function () {
+    api('chess_copy_last_pgn').then(function (ok) {
+      root.getElementById('update-label').textContent = ok
+        ? 'PGN copied to the clipboard.'
+        : 'No saved game yet.';
     });
   });
   root.getElementById('btn-last').addEventListener('click', function () {
@@ -1713,7 +1773,7 @@ CLIENT_JS = r"""
     applySurfaces();
     if (adblockOn) { hideUpsells(); }
     hideEmptyBoxes();
-    repaintSurfaces();
+    remapThemeVariables();
     watchBoardSounds();
     if (boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
