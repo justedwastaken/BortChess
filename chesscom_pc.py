@@ -31,7 +31,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.5"
+VERSION = "1.6"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -990,9 +990,9 @@ CLIENT_JS = r"""
   });
 
   // ---- Analyze game -> Chessiro --------------------------------------------
-  // When a game ends and "Analyze game" is clicked, grab the PGN (from the
-  // page or from anything the site copies to the clipboard), copy it, open
-  // Chessiro and submit it there.
+  // When "Analyze game" is clicked, take over the click, extract the PGN (the
+  // game page exposes it via Share -> PGN, other pages may have it in the DOM),
+  // copy it, open Chessiro and submit it there.
   var pendingPgn = '';
   var pendingPgnAt = 0;
 
@@ -1003,17 +1003,79 @@ CLIENT_JS = r"""
     return /\b1\.\s/.test(text) && numbers >= 3;
   }
 
-  function findPgn() {
-    // A clipboard capture is only trusted for a minute - a PGN copied from an
-    // older game must not be sent when the current one has none.
-    if (pendingPgn && Date.now() - pendingPgnAt < 60000) { return pendingPgn; }
-    var nodes = document.querySelectorAll('textarea, input[type="text"], pre, code');
+  function pgnFromDom() {
+    var nodes = document.querySelectorAll('textarea, pre, code');
     for (var i = 0; i < nodes.length; i++) {
       var value = nodes[i].value || nodes[i].textContent || '';
       if (looksLikePgn(value)) { return value.trim(); }
     }
     return '';
   }
+
+  function findPgn() {
+    // A clipboard capture is only trusted for a minute - a PGN copied from an
+    // older game must not be sent when the current one has none.
+    if (pendingPgn && Date.now() - pendingPgnAt < 60000) { return pendingPgn; }
+    return pgnFromDom();
+  }
+
+  // Try the Share dialog: click Share, then the PGN tab, read the textarea.
+  function extractPgn(callback) {
+    var finished = false;
+    var steps = window.__bortPgnLog = [];
+    function finish(pgn) {
+      if (finished) { return; }
+      finished = true;
+      steps.push('finish:' + String(pgn || '').length);
+      callback(String(pgn || '').trim());
+    }
+    function label(el) {
+      return ((el.textContent || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' +
+              (el.title || '')).replace(/\s+/g, ' ').trim();
+    }
+    function clickVisible(pattern, all) {
+      var clicked = 0;
+      var els = document.querySelectorAll('button, [role="button"], a, [role="tab"]');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        var rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) { continue; }
+        if (pattern.test(label(el))) {
+          el.click();
+          clicked++;
+          if (!all) { return clicked; }
+        }
+      }
+      return clicked;
+    }
+    var existing = pgnFromDom();
+    if (existing) { finish(existing); return; }
+    var shares = clickVisible(/share/i, true);
+    steps.push('shares:' + shares);
+    if (!shares) { finish(''); return; }
+    var tries = 0;
+    var clickedPgn = false;
+    var timer = setInterval(function () {
+      tries++;
+      if (!clickedPgn) {
+        clickedPgn = !!clickVisible(/^pgn$/i, false);
+        if (clickedPgn) { steps.push('pgn-tab@' + tries); }
+      }
+      var pgn = pgnFromDom();
+      if (pgn) {
+        clearInterval(timer);
+        try {
+          var close = document.querySelector('[role="dialog"] button[aria-label*="lose" i]');
+          if (close) { close.click(); }
+        } catch (e) {}
+        finish(pgn);
+      } else if (tries >= 20) {
+        clearInterval(timer);
+        finish('');
+      }
+    }, 400);
+  }
+  window.__bortExtractPgn = extractPgn;
 
   try {
     if (navigator.clipboard && navigator.clipboard.writeText && !navigator.clipboard.__bortHook) {
@@ -1032,18 +1094,16 @@ CLIENT_JS = r"""
     if (!el) { return; }
     var text = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
     if (!/analy[sz]e game|game review|review game/.test(text)) { return; }
-    var tries = 0;
-    var timer = setInterval(function () {
-      tries++;
-      var pgn = findPgn();
+    // Take over the click: chess.com would navigate to its own analysis page.
+    event.preventDefault();
+    event.stopPropagation();
+    extractPgn(function (pgn) {
+      if (!pgn) { pgn = findPgn(); }
       if (pgn) {
-        clearInterval(timer);
         pendingPgn = '';
         api('chess_analyze_pgn', [pgn]);
-      } else if (tries > 40) {
-        clearInterval(timer);
       }
-    }, 750);
+    });
   }, true);
 
   document.addEventListener('keydown', function (e) {
