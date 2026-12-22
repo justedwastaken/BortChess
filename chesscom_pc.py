@@ -20,6 +20,7 @@ import base64
 import ctypes
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -31,13 +32,35 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.9.1"
+VERSION = "1.10"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
 DEFAULT_URL = "https://www.chess.com/"
 CHESSIRO_URL = "https://chessiro.com/game/pgn"
 INSTALL_DIR_NAME = "ChessCom"
+
+# Bort surface overrides: chess.com's grey page/panels -> Bort navy. Injected as
+# early as possible (document created) so there is no flash of the grey theme.
+BORT_SURFACE_CSS = "\n".join((
+    ":root, body {",
+    "  --theme-background-color: #090817 !important;",
+    "  --color-bg-surface: #0d0b1e !important;",
+    "  --color-bg-panel: rgba(23, 20, 47, .75) !important;",
+    "  --color-bg-hover: rgba(148, 95, 255, .14) !important;",
+    "  --color-surface-hover: rgba(148, 95, 255, .14) !important;",
+    "  --color-bg-active: rgba(148, 95, 255, .2) !important;",
+    "  --nav-hover: #1b2948 !important;",
+    "}",
+    "body { background-color: #090817 !important; }",
+    ".game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }",
+    # Menu/dropdown hovers otherwise keep chess.com's brown-grey.
+    "[role='menu'] [role='menuitem']:hover, [role='menu'] a:hover, [role='menu'] button:hover,",
+    "[class*='dropdown'] a:hover, [class*='dropdown'] button:hover,",
+    "[class*='menu'] [class*='item']:hover, [class*='nav'] [class*='link']:hover {",
+    "  background-color: rgba(148, 95, 255, .16) !important;",
+    "}",
+))
 
 
 def resource(name):
@@ -99,6 +122,11 @@ DEFAULT_SETTINGS = {
     "board_theme": "Default",
     "piece_theme": "Default",
     "keep_awake": False,
+    "primary_color": "#a65cff",
+    "secondary_color": "#4769ff",
+    "eval_light": "#f0f0f0",
+    "eval_dark": "#403d39",
+    "eval_visible": True,
 }
 
 # Hosts that serve ads, trackers or ad-auction plumbing on chess.com.
@@ -346,6 +374,22 @@ def _install_adblock(core):
 
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All)
         core.WebResourceRequested += _on_web_resource_requested
+        # Paint the Bort navy before chess.com's own styles render (no grey flash).
+        early = (
+            "(function(){var t=null;"
+            "function add(){"
+            "  if(!document.getElementById('bort-surfaces')){var el=document.createElement('style');"
+            "    el.id='bort-surfaces';el.textContent=%s;(document.head||document.documentElement).appendChild(el);}"
+            "  var logo=document.querySelector('.sidebar-logo-image');"
+            "  if(logo&&!logo.querySelector('.bort-brand')){logo.style.visibility='hidden';}"
+            "}"
+            "function schedule(){if(t){return;}t=setTimeout(function(){t=null;add();},250);}"
+            "add();document.addEventListener('DOMContentLoaded',add);"
+            "try{new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true});}catch(e){}"
+            "})();"
+            % json.dumps(BORT_SURFACE_CSS)
+        )
+        core.AddScriptToExecuteOnDocumentCreatedAsync(early)
         _core = core
     except Exception:
         pass
@@ -494,15 +538,7 @@ CLIENT_JS = r"""
     }
   }
   // ---- Bort surfaces: chess.com greys -> Bort navy -------------------------
-  var SURFACE_CSS = [
-    ':root, body {',
-    '  --theme-background-color: #090817 !important;',
-    '  --color-bg-surface: #0d0b1e !important;',
-    '  --color-bg-panel: rgba(23, 20, 47, .75) !important;',
-    '}',
-    'body { background-color: #090817 !important; }',
-    '.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }'
-  ].join('\n');
+  var SURFACE_CSS = %SURFACE_CSS%;
 
   function applySurfaces() {
     if (document.getElementById('bort-surfaces')) { return; }
@@ -533,6 +569,7 @@ CLIENT_JS = r"""
   // background image, so the bundled texture simply replaces it; pieces,
   // highlights, arrows and coordinates are untouched.
   function boardThemeByName(name) {
+    if (name === 'Custom') { return 'Custom'; }
     for (var i = 0; i < BORT_BOARD_THEMES.length; i++) {
       if (BORT_BOARD_THEMES[i] === name) { return name; }
     }
@@ -643,6 +680,9 @@ CLIENT_JS = r"""
     };
   }
 
+  var boardCssCache = {};
+  var pieceCssCache = {};
+
   function applyBoardTheme(name) {
     boardTheme = boardThemeByName(name) || 'Default';
     var el = document.getElementById('bort-board-theme');
@@ -652,6 +692,17 @@ CLIENT_JS = r"""
       return;
     }
     var requested = boardTheme;
+    if (boardCssCache[requested]) {
+      var cached = document.getElementById('bort-board-theme');
+      if (!cached) {
+        cached = document.createElement('style');
+        cached.id = 'bort-board-theme';
+        (document.head || document.documentElement).appendChild(cached);
+      }
+      cached.textContent = boardCssCache[requested];
+      updateBoardUi();
+      return;
+    }
     api('chess_get_board_image', [requested]).then(function (dataUrl) {
       if (!dataUrl || boardTheme !== requested) { return; }  // stale answer
       var img = new Image();
@@ -682,6 +733,7 @@ CLIENT_JS = r"""
           ':is(wc-chess-board, chess-board, .board) .coordinate-light { fill: ' + onLight + ' !important; }',
           ':is(wc-chess-board, chess-board, .board) .coordinate-dark { fill: ' + onDark + ' !important; }'
         ].join('\n');
+        boardCssCache[requested] = style.textContent;
         updateBoardUi();
       };
       img.src = dataUrl;
@@ -689,7 +741,7 @@ CLIENT_JS = r"""
   }
 
   function pieceThemeByName(name) {
-    return BORT_PIECE_THEMES.indexOf(name) >= 0 ? name : null;
+    return (name === 'Custom' || BORT_PIECE_THEMES.indexOf(name) >= 0) ? name : null;
   }
 
   function applyPieceTheme(name) {
@@ -701,6 +753,17 @@ CLIENT_JS = r"""
       return;
     }
     var requested = pieceTheme;
+    if (pieceCssCache[requested]) {
+      var cachedPiece = document.getElementById('bort-piece-theme');
+      if (!cachedPiece) {
+        cachedPiece = document.createElement('style');
+        cachedPiece.id = 'bort-piece-theme';
+        (document.head || document.documentElement).appendChild(cachedPiece);
+      }
+      cachedPiece.textContent = pieceCssCache[requested];
+      updatePieceUi();
+      return;
+    }
     api('chess_get_piece_set', [requested]).then(function (images) {
       if (!images || pieceTheme !== requested) { return; }
       if (!Object.keys(images).length) {  // nothing bundled: don't fake a selection
@@ -728,9 +791,41 @@ CLIENT_JS = r"""
         (document.head || document.documentElement).appendChild(style);
       }
       style.textContent = css;
+      pieceCssCache[requested] = css;
       updatePieceUi();
     });
   }
+
+  // ---- Site accent colours + evaluation bar --------------------------------
+  function applyColors(colors) {
+    colors = colors || {};
+    var primary = colors.primary || '#a65cff';
+    var secondary = colors.secondary || '#4769ff';
+    var evalLight = colors.evalLight || '#f0f0f0';
+    var evalDark = colors.evalDark || '#403d39';
+    var css = [
+      ':root, body {',
+      '  --theme-accent-color: ' + primary + ' !important;',
+      '  --color-accent: ' + primary + ' !important;',
+      '  --color-primary: ' + primary + ' !important;',
+      '  --color-link: ' + secondary + ' !important;',
+      '}',
+      'a:not([class]) { color: ' + secondary + ' !important; }',
+      '[class*="evaluation"] [class*="white"], .evaluation-bar-white { background-color: ' + evalLight + ' !important; }',
+      '[class*="evaluation"] [class*="black"], .evaluation-bar-black { background-color: ' + evalDark + ' !important; }'
+    ];
+    if (colors.evalVisible === false) {
+      css.push('[class*="evaluation-bar"], [class*="evaluationbar"] { display: none !important; }');
+    }
+    var el = document.getElementById('bort-colors');
+    if (!el) {
+      el = document.createElement('style');
+      el.id = 'bort-colors';
+      (document.head || document.documentElement).appendChild(el);
+    }
+    el.textContent = css.join('\n');
+  }
+  window.__bortApplyColors = applyColors;
 
   if (window.__bortClientUI) { return; }
   window.__bortClientUI = true;
@@ -830,6 +925,25 @@ CLIENT_JS = r"""
       '<div class="section">Pieces</div>' +
       '<div class="row"><span><b>Piece set</b><small id="piece-theme-label">Chess.com default</small></span></div>' +
       '<div id="piece-grid" class="grid"></div>' +
+      '<div class="section">Custom</div>' +
+      '<div class="row buttons"><button id="btn-upload-board">Upload board</button>' +
+        '<button id="btn-upload-pieces">Upload pieces</button></div>' +
+      '<input type="file" id="file-board" accept="image/*" style="display:none">' +
+      '<input type="file" id="file-pieces" accept="image/*" multiple style="display:none">' +
+      '<div class="row"><small>Pieces: name the files wp, wn, wb, wr, wq, wk, bp, bn, bb, br, bq, bk.</small></div>' +
+      '<div class="section">Colors</div>' +
+      '<div class="row"><span><b>Primary</b><small>Buttons and accents</small></span>' +
+        '<input type="color" id="set-primary" style="width:44px;height:26px;border:0;background:none;padding:0"></div>' +
+      '<div class="row"><span><b>Secondary</b><small>Links</small></span>' +
+        '<input type="color" id="set-secondary" style="width:44px;height:26px;border:0;background:none;padding:0"></div>' +
+      '<div class="section">Evaluation bar</div>' +
+      '<label class="row"><span><b>Show evaluation bar</b></span>' +
+        '<input type="checkbox" class="switch" id="set-eval-visible"></label>' +
+      '<div class="row"><span><b>Bar colors</b><small>White / Black</small></span>' +
+        '<span style="display:flex;gap:6px">' +
+          '<input type="color" id="set-eval-light" style="width:36px;height:26px;border:0;background:none;padding:0">' +
+          '<input type="color" id="set-eval-dark" style="width:36px;height:26px;border:0;background:none;padding:0">' +
+        '</span></div>' +
       '<div class="section">System</div>' +
       '<label class="row"><span><b>Start with Windows</b><small>Launch Bort Chess at sign-in</small></span>' +
         '<input type="checkbox" class="switch" id="set-autostart"></label>' +
@@ -862,8 +976,88 @@ CLIENT_JS = r"""
   var zoomLabel = root.getElementById('zoom-label');
   var boardGrid = root.getElementById('board-grid');
   var pieceGrid = root.getElementById('piece-grid');
+  var sPrimary = root.getElementById('set-primary');
+  var sSecondary = root.getElementById('set-secondary');
+  var sEvalLight = root.getElementById('set-eval-light');
+  var sEvalDark = root.getElementById('set-eval-dark');
+  var sEvalVisible = root.getElementById('set-eval-visible');
+
+  function pushColors() {
+    if (!sPrimary) { return; }
+    applyColors({
+      primary: sPrimary.value,
+      secondary: sSecondary.value,
+      evalLight: sEvalLight.value,
+      evalDark: sEvalDark.value,
+      evalVisible: sEvalVisible.checked
+    });
+  }
+
+  var fileBoard = root.getElementById('file-board');
+  var filePieces = root.getElementById('file-pieces');
+  root.getElementById('btn-upload-board').addEventListener('click', function () { fileBoard.click(); });
+  root.getElementById('btn-upload-pieces').addEventListener('click', function () { filePieces.click(); });
+  fileBoard.addEventListener('change', function () {
+    var file = fileBoard.files && fileBoard.files[0];
+    if (!file) { return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      api('chess_save_image', ['custom_board', reader.result]).then(function (path) {
+        if (!path) { return; }
+        applyBoardTheme('Custom');
+        api('chess_set_setting', ['board_theme', 'Custom']);
+      });
+    };
+    reader.readAsDataURL(file);
+  });
+  filePieces.addEventListener('change', function () {
+    var files = filePieces.files || [];
+    var codes = ['wp', 'wn', 'wb', 'wr', 'wq', 'wk', 'bp', 'bn', 'bb', 'br', 'bq', 'bk'];
+    var pending = 0, saved = 0;
+    for (var i = 0; i < files.length; i++) {
+      var code = (files[i].name.split('.')[0] || '').toLowerCase();
+      if (codes.indexOf(code) === -1) { continue; }
+      pending++;
+      (function (file, code) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          api('chess_save_image', ['piece_' + code, reader.result]).then(function (path) {
+            if (path) { saved++; }
+            pending--;
+            if (pending === 0 && saved) {
+              applyPieceTheme('Custom');
+              api('chess_set_setting', ['piece_theme', 'Custom']);
+            }
+          });
+        };
+        reader.readAsDataURL(file);
+      })(files[i], code);
+    }
+  });
+
+  function wireColor(input, key) {
+    if (!input) { return; }
+    input.addEventListener('change', function () {
+      api('chess_set_setting', [key, input.value]);
+      pushColors();
+    });
+  }
+  wireColor(sPrimary, 'primary_color');
+  wireColor(sSecondary, 'secondary_color');
+  wireColor(sEvalLight, 'eval_light');
+  wireColor(sEvalDark, 'eval_dark');
+  if (sEvalVisible) {
+    sEvalVisible.addEventListener('change', function () {
+      api('chess_set_setting', ['eval_visible', sEvalVisible.checked]);
+      pushColors();
+    });
+  }
   root.getElementById('ver').textContent = 'v' + VERSION;
 
+  var previewsLoaded = false;
+  function loadPreviews() {
+    if (previewsLoaded) { return; }
+    previewsLoaded = true;
   api('chess_get_board_previews').then(function (previews) {
     previews = previews || {};
     var entries = [{ name: 'Default' }];
@@ -889,10 +1083,11 @@ CLIENT_JS = r"""
     });
     markGrid(pieceGrid, pieceTheme);
   });
+  }
 
   function openPanel(open) {
     panel.hidden = !open;
-    if (open) { refresh(); }
+    if (open) { loadPreviews(); refresh(); }
   }
 
   function refresh() {
@@ -906,6 +1101,14 @@ CLIENT_JS = r"""
       if (s.board_theme) { applyBoardTheme(s.board_theme); }
       if (s.piece_theme) { applyPieceTheme(s.piece_theme); }
       if (sKeepWake) { sKeepWake.checked = !!s.keep_awake; }
+      if (sPrimary) {
+        sPrimary.value = s.primary_color || '#a65cff';
+        sSecondary.value = s.secondary_color || '#4769ff';
+        sEvalLight.value = s.eval_light || '#f0f0f0';
+        sEvalDark.value = s.eval_dark || '#403d39';
+        sEvalVisible.checked = s.eval_visible !== false;
+        pushColors();
+      }
       applyAdblock(!!s.adblock);
     });
   }
@@ -1207,11 +1410,12 @@ CLIENT_JS = r"""
     hideEmptyBoxes();
     if (boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
+    if (!document.getElementById('bort-colors')) { pushColors(); }
     applyBrand();
     applyBortChrome();
   }, 3000);
 })();
-""".replace("%VERSION%", VERSION).replace("%BOARD_THEMES%", json.dumps(BOARD_NAMES)).replace("%PIECE_THEMES%", json.dumps(PIECE_NAMES))
+""".replace("%VERSION%", VERSION).replace("%BOARD_THEMES%", json.dumps(BOARD_NAMES)).replace("%PIECE_THEMES%", json.dumps(PIECE_NAMES)).replace("%SURFACE_CSS%", json.dumps(BORT_SURFACE_CSS))
 
 
 # --------------------------------------------------------------------------- #
@@ -1243,6 +1447,11 @@ def chess_get_settings():
         "board_theme": str(_settings.get("board_theme") or DEFAULT_SETTINGS["board_theme"]),
         "piece_theme": str(_settings.get("piece_theme") or DEFAULT_SETTINGS["piece_theme"]),
         "keep_awake": bool(_settings.get("keep_awake", False)),
+        "primary_color": str(_settings.get("primary_color") or "#a65cff"),
+        "secondary_color": str(_settings.get("secondary_color") or "#4769ff"),
+        "eval_light": str(_settings.get("eval_light") or "#f0f0f0"),
+        "eval_dark": str(_settings.get("eval_dark") or "#403d39"),
+        "eval_visible": bool(_settings.get("eval_visible", True)),
         "version": VERSION,
         "app": APP_NAME,
         "aumid": AUMID,
@@ -1262,6 +1471,8 @@ def chess_get_board_image(name):
 
     Returns the bundled board texture as a WebP data URL, or "" if unknown.
     """
+    if str(name or "").lower() == "custom":
+        return chess_get_custom("custom_board")
     key = _BOARD_BY_NAME.get(str(name or "").lower())
     if not key:
         return ""
@@ -1293,6 +1504,13 @@ def chess_get_piece_set(name):
 
     Returns {piece code: data URL} for a set (wp, wn, ..., bk), or {}.
     """
+    if str(name or "").lower() == "custom":
+        images = {}
+        for code in PIECE_CODES:
+            url = chess_get_custom("piece_" + code)
+            if url:
+                images[code] = url
+        return images
     key = _PIECE_BY_NAME.get(str(name or "").lower())
     if not key:
         return {}
@@ -1602,6 +1820,47 @@ def chess_copy_last_pgn():
     return True
 
 
+def chess_save_image(name, data_url):
+    """Exposed to JS as window.pywebview.api.chess_save_image.
+
+    Stores an uploaded image (data URL) under %LOCALAPPDATA%\\ChessCom\\custom\\
+    and returns its path, or "" when invalid.
+    """
+    match = re.match(r"^data:image/(png|jpe?g|webp|gif);base64,(.+)$", str(data_url or ""), re.S)
+    if not match or not re.match(r"^[a-z0-9_]+$", str(name or "")):
+        return ""
+    ext = "jpg" if match.group(1) in ("jpeg", "jpg") else match.group(1)
+    folder = os.path.join(_data_dir(), "custom")
+    try:
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, str(name) + "." + ext)
+        with open(path, "wb") as handle:
+            handle.write(base64.b64decode(match.group(2)))
+        return path
+    except Exception:
+        return ""
+
+
+def chess_get_custom(name):
+    """Exposed to JS as window.pywebview.api.chess_get_custom.
+
+    Returns a stored custom image as a data URL, or "".
+    """
+    if not re.match(r"^[a-z0-9_]+$", str(name or "")):
+        return ""
+    folder = os.path.join(_data_dir(), "custom")
+    for ext in ("png", "jpg", "webp", "gif"):
+        path = os.path.join(folder, str(name) + "." + ext)
+        if os.path.exists(path):
+            mime = "image/jpeg" if ext == "jpg" else "image/" + ext
+            try:
+                with open(path, "rb") as handle:
+                    return "data:" + mime + ";base64," + base64.b64encode(handle.read()).decode("ascii")
+            except OSError:
+                return ""
+    return ""
+
+
 def chess_set_setting(key, value):
     """Exposed to JS as window.pywebview.api.chess_set_setting."""
     key = str(key or "")
@@ -1622,14 +1881,21 @@ def chess_set_setting(key, value):
         _run_on_ui(lambda: _set_zoom(zoom))
     elif key == "board_theme":
         name = value if isinstance(value, str) else ""
-        if name != "Default" and name.lower() not in _BOARD_BY_NAME:
+        if name not in ("Default", "Custom") and name.lower() not in _BOARD_BY_NAME:
             return False
         _settings["board_theme"] = name
     elif key == "piece_theme":
         name = value if isinstance(value, str) else ""
-        if name != "Default" and name.lower() not in _PIECE_BY_NAME:
+        if name not in ("Default", "Custom") and name.lower() not in _PIECE_BY_NAME:
             return False
         _settings["piece_theme"] = name
+    elif key in ("primary_color", "secondary_color", "eval_light", "eval_dark"):
+        color = str(value or "").strip()
+        if not re.match(r"^#[0-9a-fA-F]{6}$", color):
+            return False
+        _settings[key] = color.lower()
+    elif key == "eval_visible":
+        _settings["eval_visible"] = bool(value)
     else:
         return False
     _save_settings()
@@ -1742,6 +2008,19 @@ def _wire_webview2(native):
         pass
 
 
+def _check_updates_async():
+    """Tell the user (native toast) when a newer Bort Chess release exists."""
+    def run():
+        time.sleep(6)  # let the window come up first
+        info = chess_check_updates()
+        if info.get("update") and info.get("latest"):
+            show_windows_notification(
+                APP_NAME,
+                "Update available: v" + str(info["latest"]) + " (you have v" + str(info["current"]) + ")",
+            )
+    threading.Thread(target=run, daemon=True).start()
+
+
 def _boot(url):
     """Install the ad blocker before the first real request, then navigate."""
     native = _wait_for_native()
@@ -1754,6 +2033,7 @@ def _boot(url):
         _window.load_url(url)
     except Exception:
         pass
+    _check_updates_async()
 
 
 def _on_loaded():
@@ -1834,6 +2114,8 @@ def main():
         chess_check_updates,
         chess_reanalyze_last,
         chess_copy_last_pgn,
+        chess_save_image,
+        chess_get_custom,
     ):
         _window.expose(handler)
 
@@ -1850,5 +2132,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
