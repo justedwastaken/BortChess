@@ -151,10 +151,13 @@ Note: that repository carries no license and the artwork belongs to chess.com.
 ### Analyze game → Chessiro
 
 Clicking “Analyze game” (or “Game Review”) after a game hooks the click, finds
-the PGN on the page (or captures one the site copies to the clipboard), copies
-it, opens [Chessiro](https://chessiro.com/game/pgn) in its own window and fills
-the PGN box and submits it automatically. If no PGN can be found, nothing
-happens; the “Open Chessiro” button opens the page without a PGN.
+the PGN on the page (Share → PGN, or captures one the site copies to the
+clipboard), copies it and opens [Chessiro](https://chessiro.com/game/pgn) **in
+the Bort window itself** (no second window) and submits the PGN automatically.
+While Chessiro is open a Bort bar sits in the bottom-left corner with a
+Bort-themed **✕** (exit the analysis) and **← Chess.com** button, both returning
+to chess.com. If no PGN can be found, nothing happens; the “Open Chessiro”
+button opens the page without a PGN.
 
 ## How it works
 

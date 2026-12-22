@@ -31,11 +31,12 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.6"
+VERSION = "1.7"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
 DEFAULT_URL = "https://www.chess.com/"
+CHESSIRO_URL = "https://chessiro.com/game/pgn"
 INSTALL_DIR_NAME = "ChessCom"
 
 
@@ -1294,13 +1295,49 @@ CHESSIRO_INJECT_JS = r"""
 })()
 """
 
-_chessiro_window = None
-_chessiro_alive = False
+# Floating Bort-themed controls shown when Chessiro is open in the window.
+BACK_JS = r"""
+(function () {
+  if (document.getElementById('bort-chessiro-bar')) { return; }
+  var host = document.createElement('div');
+  host.id = 'bort-chessiro-bar';
+  host.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:2147483647;';
+  var root = host.attachShadow({ mode: 'open' });
+  root.innerHTML =
+    '<style>' +
+    '*{box-sizing:border-box}' +
+    '.bar{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:12px;' +
+      'background:linear-gradient(145deg,rgba(27,23,55,.97),rgba(16,15,36,.98));' +
+      'border:1px solid rgba(159,119,255,.35);box-shadow:0 12px 34px rgba(0,0,0,.55),0 0 26px rgba(119,57,218,.18);' +
+      'font:600 12px/1 "Segoe UI",system-ui,sans-serif;color:#f7f4ff}' +
+    '.mark{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:16px;' +
+      'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);border:1px solid rgba(159,119,255,.35)}' +
+    '.mark span{background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}' +
+    '.label{color:#c9c2e4;margin-right:2px}' +
+    '#exit{width:30px;height:30px;border-radius:9px;border:1px solid rgba(255,91,123,.4);cursor:pointer;' +
+      'background:rgba(255,91,123,.12);color:#ff9aac;font-size:15px;line-height:1;display:grid;place-items:center;' +
+      'transition:background .15s,transform .15s}' +
+    '#exit:hover{background:rgba(255,91,123,.25);transform:scale(1.06)}' +
+    '#back{border:0;border-radius:9px;padding:7px 10px;cursor:pointer;color:#fff;font:600 11px/1 "Segoe UI",sans-serif;' +
+      'background:linear-gradient(120deg,#873ee0,#5849d9)}' +
+    '#back:hover{filter:brightness(1.12)}' +
+    '</style>' +
+    '<div class="bar">' +
+      '<div class="mark"><span>\u265e</span></div>' +
+      '<span class="label">Bort Chess \u00b7 Chessiro</span>' +
+      '<button id="back" title="Go back to Chess.com">\u2190 Chess.com</button>' +
+      '<button id="exit" title="Exit the analysis">\u2715</button>' +
+    '</div>';
+  document.documentElement.appendChild(host);
+  function leave() {
+    try { window.pywebview.api.chess_back_to_chesscom(); } catch (e) { history.back(); }
+  }
+  root.getElementById('exit').addEventListener('click', leave);
+  root.getElementById('back').addEventListener('click', leave);
+})()
+"""
 
-
-def _chessiro_closed():
-    global _chessiro_alive
-    _chessiro_alive = False
+_pending_pgn = ""
 
 
 def _inject_pgn(window, pgn):
@@ -1328,40 +1365,27 @@ def _inject_pgn(window, pgn):
 def chess_analyze_pgn(pgn):
     """Exposed to JS as window.pywebview.api.chess_analyze_pgn.
 
-    Copies the PGN to the clipboard, opens Chessiro's PGN review in its own
-    window (reusing it when already open) and fills in the PGN automatically.
+    Copies the PGN to the clipboard, opens Chessiro in the Bort window itself
+    and submits the PGN once the page is ready.
     """
-    global _chessiro_window, _chessiro_alive
+    global _pending_pgn
     pgn = str(pgn or "").strip()
     if pgn:
         _copy_text(pgn)
-    if _chessiro_alive and _chessiro_window is not None:
-        try:
-            _chessiro_window.load_url("https://chessiro.com/game/pgn")
-        except Exception:
-            _chessiro_alive = False
-    if not _chessiro_alive:
-        try:
-            _chessiro_window = webview.create_window(
-                "Chessiro - PGN analysis",
-                "https://chessiro.com/game/pgn",
-                width=1200,
-                height=860,
-                background_color="#F3E6DB",
-                text_select=True,
-            )
-        except Exception:
-            _chessiro_window = None
-        if _chessiro_window is None:
-            webbrowser.open("https://chessiro.com/game/pgn")
-            return True
-        _chessiro_alive = True
-        try:
-            _chessiro_window.events.closed += _chessiro_closed
-        except Exception:
-            pass
-    if pgn:
-        threading.Thread(target=_inject_pgn, args=(_chessiro_window, pgn), daemon=True).start()
+    _pending_pgn = pgn
+    try:
+        _window.load_url(CHESSIRO_URL)
+    except Exception:
+        webbrowser.open(CHESSIRO_URL)
+    return True
+
+
+def chess_back_to_chesscom():
+    """Exposed to JS as window.pywebview.api.chess_back_to_chesscom."""
+    try:
+        _window.load_url(DEFAULT_URL)
+    except Exception:
+        pass
     return True
 
 
@@ -1533,6 +1557,23 @@ def _boot(url):
 
 
 def _on_loaded():
+    global _pending_pgn
+    url = ""
+    try:
+        url = str(_window.get_current_url() or "")
+    except Exception:
+        pass
+    host = (urlparse(url).hostname or "").lower()
+    if host == "chessiro.com" or host.endswith(".chessiro.com"):
+        # Analysis view: Bort exit controls + submit the PGN we came with.
+        try:
+            _window.evaluate_js(BACK_JS)
+        except Exception:
+            pass
+        if _pending_pgn:
+            pgn, _pending_pgn = _pending_pgn, ""
+            threading.Thread(target=_inject_pgn, args=(_window, pgn), daemon=True).start()
+        return
     try:
         _window.evaluate_js(BRIDGE_JS)
     except Exception:
@@ -1584,6 +1625,7 @@ def main():
         chess_get_piece_previews,
         chess_get_piece_set,
         chess_analyze_pgn,
+        chess_back_to_chesscom,
         chess_reset_settings,
         chess_test_notification,
     ):
