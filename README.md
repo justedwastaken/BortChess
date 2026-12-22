@@ -1,4 +1,4 @@
-# Bort Chess.com for Windows
+﻿# Bort Chess.com for Windows
 
 A native PC chess client around the live [chess.com](https://www.chess.com/),
 built with the same architecture as the Bort Mail desktop app
@@ -6,21 +6,21 @@ built with the same architecture as the Bort Mail desktop app
 the WebView2 runtime.
 
 It is **not** a copy of the site. The app loads `https://www.chess.com/` directly,
-so every change chess.com ships appears in the app immediately — no rebuild, no
+so every change chess.com ships appears in the app immediately â€” no rebuild, no
 reinstall, no update check.
 
 ```
 ChessComSetup.exe  (PyInstaller + Tkinter installer, ~49 MB)
-   ├─ embeds ──> ChessComWeb.exe  (PyInstaller + pywebview shell, ~19 MB)
-   └─ embeds ──> chesscom.ico, installer_logo.png
-        │
-        └─ installs to %LOCALAPPDATA%\ChessCom\
-             ├─ ChessCom.exe          (the shell exe, renamed)
-             ├─ chesscom.ico
-             ├─ uninstall.bat
-             ├─ settings.json         (Bort client settings)
-             ├─ notifications_enabled.txt
-             └─ webview\EBWebView\    (persistent cookies + localStorage)
+   â”œâ”€ embeds â”€â”€> ChessComWeb.exe  (PyInstaller + pywebview shell, ~19 MB)
+   â””â”€ embeds â”€â”€> chesscom.ico, installer_logo.png
+        â”‚
+        â””â”€ installs to %LOCALAPPDATA%\ChessCom\
+             â”œâ”€ ChessCom.exe          (the shell exe, renamed)
+             â”œâ”€ chesscom.ico
+             â”œâ”€ uninstall.bat
+             â”œâ”€ settings.json         (Bort client settings)
+             â”œâ”€ notifications_enabled.txt
+             â””â”€ webview\EBWebView\    (persistent cookies + localStorage)
 ```
 
 ## Files
@@ -28,7 +28,7 @@ ChessComSetup.exe  (PyInstaller + Tkinter installer, ~49 MB)
 | File | Role |
 |---|---|
 | `chesscom_pc.py` | The desktop shell: window, ad blocker, Bort settings panel, `window.ChessComApp` bridge, native toasts. |
-| `ChessComWeb.spec` | PyInstaller recipe for the shell → `dist\ChessComWeb.exe`. |
+| `ChessComWeb.spec` | PyInstaller recipe for the shell â†’ `dist\ChessComWeb.exe`. |
 | `chesscom_setup.py` | Tkinter installer with animated Pillow-drawn progress UI. |
 | `ChessComSetup.spec` | PyInstaller recipe for the installer (embeds the shell exe). |
 | `make_icon.py` | Generates `chesscom.ico` (multi-size) and `installer_logo.png`. |
@@ -37,7 +37,7 @@ ChessComSetup.exe  (PyInstaller + Tkinter installer, ~49 MB)
 | `make_thumbs.py` | Builds the 96px picker previews (`boards_thumbs\`, `pieces_thumbs\`). |
 | `boards\`, `pieces\`, manifests | Bundled board/piece assets (embedded in the shell exe). |
 | `chesscom.ico`, `installer_logo.png` | Generated artwork. |
-| `build.ps1` | One-command rebuild: icon → shell → installer. |
+| `build.ps1` | One-command rebuild: icon â†’ shell â†’ installer. |
 | `dist\ChessComWeb.exe` | Standalone shell (usable as-is, no install needed). |
 | `dist\ChessComSetup.exe` | Installer: shortcuts, Apps & Features entry, uninstaller. |
 
@@ -60,7 +60,7 @@ python -m PyInstaller ChessComWeb.spec --noconfirm    # -> dist\ChessComWeb.exe
 python -m PyInstaller ChessComSetup.spec --noconfirm  # -> dist\ChessComSetup.exe
 ```
 
-**Always rebuild the installer after rebuilding the shell** — the installer
+**Always rebuild the installer after rebuilding the shell** â€” the installer
 embeds a copy of `dist\ChessComWeb.exe`.
 
 ## Run
@@ -71,7 +71,7 @@ embeds a copy of `dist\ChessComWeb.exe`.
 - Installer: run `dist\ChessComSetup.exe`. It installs per-user (no admin prompt) to
   `%LOCALAPPDATA%\ChessCom\`, creates Desktop + Start Menu shortcuts named
   **Bort Chess.com**, writes `uninstall.bat`, and registers **Bort Chess.com** in
-  Settings → Apps → Installed apps. The finish screen offers
+  Settings â†’ Apps â†’ Installed apps. The finish screen offers
   **Open Bort Chess** instead of auto-launching.
 
 ## The Bort client
@@ -84,9 +84,9 @@ Click the violet knight button in the bottom-right corner of the page (or press
 | **Ad blocking** | Blocks ad/tracker hosts at the WebView2 network layer and hides the leftover ad slots. On by default; turning it off reloads the page. |
 | **Native notifications** | Chess.com alerts become Windows toasts while the app is open. |
 | **Always on top** | Keeps the board above other windows. |
-| **Zoom** | 70–150%, applied through WebView2's native `ZoomFactor`. |
-| **Board** | Pick from 37 bundled chess.com board textures in a thumbnail grid. “Default” removes the override. |
-| **Piece set** | Pick from 40 bundled chess.com piece sets in the same grid style. |
+| **Zoom** | 70â€“150%, applied through WebView2's native `ZoomFactor`. |
+| **Board** | Pick from 197 bundled board textures in a thumbnail grid. â€œDefaultâ€ removes the override. |
+| **Piece set** | Pick from 229 bundled piece sets in the same grid style. |
 | **Reload / Open in browser / Open Chessiro / Test toast / Sign out / Reset settings / Fullscreen / Quit** | Window, session and diagnostic controls. |
 
 Settings persist in `%LOCALAPPDATA%\ChessCom\settings.json`. Keyboard shortcuts:
@@ -103,7 +103,7 @@ The page-facing bridge exposes: `chess_notify`, `chess_set_notifications_enabled
 
 The shell starts on a blank page, installs a `WebResourceRequested` handler
 before navigating, and answers ad/tracker requests with an empty `403`. The
-blocklist covers the stack chess.com actually uses — Google Ad Manager
+blocklist covers the stack chess.com actually uses â€” Google Ad Manager
 (`doubleclick.net`, `googlesyndication.com`), Amazon Ads, Criteo, PubMatic,
 Rubicon/Magnite, OpenX, Index Exchange, TripleLift, Aditude/Prebid wrappers,
 Confiant, and the usual consent/sync pixels. Cosmetic CSS then collapses the
@@ -114,77 +114,86 @@ work normally.
 ### Bort theme and branding
 
 The app wears the Bort look from `bortmc.de` and `mail.bortmc.de`: deep navy
-(`#090817` / `#100d25`) surfaces with the blue → purple accent gradient
-(`#7cc2ff` → `#a78bfa`, buttons `#873ee0` → `#5849d9`) and violet borders
+(`#090817` / `#100d25`) surfaces with the blue â†’ purple accent gradient
+(`#7cc2ff` â†’ `#a78bfa`, buttons `#873ee0` â†’ `#5849d9`) and violet borders
 (`rgba(159,119,255,.19)`).
 
 - **App icon** (`make_icon.py`) is a rounded navy tile with the ambient purple
   glow, a knight glyph filled with the Bort gradient and a soft violet halo.
 - **Top-left logo**: the sidebar's `div.sidebar-logo-image` (chess.com wordmark)
-  is replaced in-page with the Bort mark — gradient knight tile plus
-  “Bort Chess.com” wordmark. The sidebar/toolbar background is tinted to the
+  is replaced in-page with the Bort mark â€” gradient knight tile plus
+  â€œBort Chess.comâ€ wordmark. The sidebar/toolbar background is tinted to the
   Bort navy.
 - **Settings panel** uses the same palette.
 
 ### Board and piece themes
 
 The pickers in the settings panel are purely local. chess.com paints the whole
-8×8 checkerboard as one background image on the board element and feeds pieces
+8Ã—8 checkerboard as one background image on the board element and feeds pieces
 through `--theme-piece-set-*` variables and `.piece.<code>` elements, so a
 selected theme overrides both layers (`background-image` / the variables with
 `!important`). Highlights, arrows and move hints are separate layers and are
-left alone; “Default” removes the override.
+left alone; â€œDefaultâ€ removes the override.
 
 When a board is applied, the coordinate colours are recomputed from the
-texture's average light/dark square colours so the a–h/1–8 labels stay readable
+texture's average light/dark square colours so the aâ€“h/1â€“8 labels stay readable
 on every board.
 
 The textures come from the public
-[GiorgioMegrelli/chess.com-boards-and-pieces](https://github.com/GiorgioMegrelli/chess.com-boards-and-pieces)
-repository (`v2.x`), which mirrors chess.com's own board/piece catalog
-(37 boards, 40 piece sets). `fetch_boards.py` and `fetch_pieces.py` download
-them, downscale to WebP and write `board_manifest.json` / `piece_manifest.json`;
-`make_thumbs.py` builds the 96px previews used by the pickers. Everything is
-embedded in the exe and served to the page as WebP data URLs over the bridge.
-Note: that repository carries no license and the artwork belongs to chess.com.
+[basedpolymer/lichess_enhancement](https://github.com/basedpolymer/lichess_enhancement)
+repository (`ressources/boards`, `ressources/pieces`) - 197 boards and 229 piece
+sets mirrored from chess.com/lichess. `fetch_lichess_assets.py` downloads the
+repository tarball once, converts everything to WebP and writes
+`board_manifest.json` / `piece_manifest.json`; `make_thumbs.py` builds the 96px
+previews used by the pickers. Everything is embedded in the exe and served to
+the page as WebP data URLs over the bridge. The artwork belongs to chess.com/lichess.
 
-### Analyze game → Chessiro
+### Browser extension
 
-Clicking “Analyze game” (or “Game Review”) after a game hooks the click, finds
-the PGN on the page (Share → PGN, or captures one the site copies to the
+`extension/` is a Manifest V3 WebExtension with the same core: chess.com ad
+blocking (declarativeNetRequest), Bort navy surfaces, board/piece themes (12
+boards + 8 piece sets bundled to stay small), and Analyze game -> Chessiro via a
+background tab. It targets **Orion on iOS** and extension-capable Android
+browsers (**Firefox, Edge, Kiwi, Samsung Internet**); see `extension/README.md`
+for install steps on each.
+
+### Analyze game â†’ Chessiro
+
+Clicking â€œAnalyze gameâ€ (or â€œGame Reviewâ€) after a game hooks the click, finds
+the PGN on the page (Share â†’ PGN, or captures one the site copies to the
 clipboard), copies it and opens [Chessiro](https://chessiro.com/game/pgn) **in
 the Bort window itself** (no second window) and submits the PGN automatically.
 While Chessiro is open a Bort bar sits in the bottom-left corner with a
-Bort-themed **✕** (exit the analysis) and **← Chess.com** button, both returning
-to chess.com. If no PGN can be found, nothing happens; the “Open Chessiro”
+Bort-themed **âœ•** (exit the analysis) and **â† Chess.com** button, both returning
+to chess.com. If no PGN can be found, nothing happens; the â€œOpen Chessiroâ€
 button opens the page without a PGN.
 
 ## How it works
 
-1. **Shell** — `chesscom_pc.py`. `webview.create_window("Bort Chess.com", None,
+1. **Shell** â€” `chesscom_pc.py`. `webview.create_window("Bort Chess.com", None,
    width=1280, height=820, min_size=(900, 560), background_color="#090817",
    on_top=bool(settings), text_select=True)` and `webview.start(gui="edgechromium", private_mode=False,
    storage_path=%LOCALAPPDATA%\ChessCom\webview)`.
    The window opens blank, the ad filter is installed, and then the shell
    navigates to chess.com. `private_mode=False` + an explicit `storage_path`
    keeps cookies and localStorage, so you stay signed in after closing the app.
-2. **Bridge** — on every `loaded` event the shell injects `window.ChessComApp`
+2. **Bridge** â€” on every `loaded` event the shell injects `window.ChessComApp`
    (`isApp: true`, `version: '1.5'`, `platform: 'windows'`, `client:
    'Bort Chess.com'`, `notify(title, body)`, `setNotificationsEnabled(bool)`).
    All JS calls guard for `window.pywebview` and fall back to the
    `pywebviewready` event.
-3. **Native toasts** — the same script wraps `window.Notification`. When
+3. **Native toasts** â€” the same script wraps `window.Notification`. When
    chess.com raises a Web Notification (daily puzzle, challenge, move alert while
    the app is open), it is shown as a native Windows toast through
-   `chess_notify` → WinRT `ToastNotificationManager`. If the Python bridge isn't
+   `chess_notify` â†’ WinRT `ToastNotificationManager`. If the Python bridge isn't
    ready, the real browser `Notification` is returned, so the page keeps working.
    Toasts can be muted in the Bort panel (default: on).
-4. **AUMID** — `ChessCom.Desktop` matches in three places: the process
+4. **AUMID** â€” `ChessCom.Desktop` matches in three places: the process
    (`SetCurrentProcessExplicitAppUserModelID`), the registry
    (`HKCU\Software\Classes\AppUserModelId\ChessCom.Desktop` with `DisplayName` /
    `IconUri`), and both shortcuts (`System.AppUserModel.ID` stamped through the
    Shell `IPropertyStore` from a `.ps1` run with `-File`).
-5. **Installer** — `chesscom_setup.py`. Three steps on a worker thread feeding a
+5. **Installer** â€” `chesscom_setup.py`. Three steps on a worker thread feeding a
    `queue.Queue` to Tk's `after()` loop: copy files (killing a running
    `ChessCom.exe` first, with retry), create shortcuts (removing the old
    `Chess.com.lnk` names), write `uninstall.bat` and register
@@ -193,7 +202,7 @@ button opens the page without a PGN.
 
 ## Uninstall
 
-Settings → Apps → Installed apps → **Bort Chess.com** → Uninstall, or run
+Settings â†’ Apps â†’ Installed apps â†’ **Bort Chess.com** â†’ Uninstall, or run
 `%LOCALAPPDATA%\ChessCom\uninstall.bat`. It kills the app, deletes both shortcuts
 (current and legacy names), removes the Uninstall, AUMID and notification-settings registry keys, and
 removes the install folder (including `webview\` and `settings.json`).
@@ -207,7 +216,7 @@ removes the install folder (including `webview\` and `settings.json`).
   this layer was dropped rather than shipping a poller against private endpoints.
   Notifications therefore fire **while the app is open** (the case the guide
   calls "toasts from the app").
-- **No `saveToken` bridge function** — nothing to save it for.
+- **No `saveToken` bridge function** â€” nothing to save it for.
 - **Adds an in-page client layer** (shadow-DOM settings panel + cosmetic ad
   cleanup) and network-level ad blocking, which Bort Mail did not need.
 - Only two registry-visible AUMID places plus the process; the shortcut stamping
@@ -220,9 +229,10 @@ removes the install folder (including `webview\` and `settings.json`).
   silently dropped.
 - PowerShell containing embedded C# must run from a `.ps1` via `-File`, never
   `-Command` (quotes get stripped).
-- Rebuild the installer after the shell — they are separate builds.
+- Rebuild the installer after the shell â€” they are separate builds.
 - `console=False` in both specs; multi-size `.ico` or the taskbar icon is blurry.
 - `background_color` avoids the white flash before the page paints.
 - The exe is unsigned, so SmartScreen may warn on first run on another PC.
-- Run the installer while the app is running only via the installer itself — it
+- Run the installer while the app is running only via the installer itself â€” it
   kills `ChessCom.exe` before replacing it.
+

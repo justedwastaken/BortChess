@@ -1,0 +1,30 @@
+﻿# Bort Chess - browser extension
+
+The same Bort experience on mobile browsers: chess.com ad blocking, Bort navy
+surfaces, board and piece themes, and Analyze game -> Chessiro.
+
+## Supported browsers
+
+- **Orion on iOS** (Kagi's browser, supports Chrome/Firefox WebExtensions)
+- **Android browsers with extension support**: Firefox for Android, Edge for Android,
+  Kiwi Browser, Samsung Internet (Chromium-based, Manifest V3)
+
+## Install
+
+### Android
+- **Firefox**: open `about:debugging` -> This Firefox -> Load Temporary Add-on -> pick `manifest.json`.
+  For a permanent install, package the folder as a `.zip` and distribute via AMO (signed) or use a
+  Firefox fork with extension support.
+- **Kiwi / Edge / Samsung Internet**: enable developer mode in the extensions settings and
+  "Load unpacked"/"Install from file" the `extension` folder (zipped).
+
+### Orion on iOS
+1. Open `extension` in Orion's Extensions settings (Kagi supports Chrome Web Store extensions).
+2. If loading from a file, zip the folder and install it via Orion's "Install from file".
+3. Enable the extension for `chess.com` and `chessiro.com` in Orion's site permissions.
+
+## Notes
+
+- The popup toggles ad blocking and picks a board/piece theme.
+- Analyze game on chess.com copies the PGN and opens Chessiro with it pre-filled.
+- Bundled themes come from public chess.com asset mirrors; the art belongs to chess.com.

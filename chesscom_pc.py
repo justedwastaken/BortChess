@@ -1,4 +1,4 @@
-"""Bort Chess.com - a native Windows desktop client for the live chess.com site.
+﻿"""Bort Chess.com - a native Windows desktop client for the live chess.com site.
 
 Uses the WebView2 engine that already ships with Windows (no bundled browser),
 so the app *is* chess.com: every change on the site shows up the moment it goes
@@ -31,7 +31,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.8"
+VERSION = "1.9"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -926,7 +926,7 @@ CLIENT_JS = r"""
           'background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;">\u265e</span>' +
       '</span>' +
       '<span style="font:700 15px/1 \'Segoe UI\',system-ui,sans-serif;color:#f7f4ff;white-space:nowrap;">Bort' +
-        '<span style="color:#9b96b3;font-weight:500;"> Chess.com</span></span>' +
+        '<span style="background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;">Chess</span></span>' +
     '</span>';
   }
 
@@ -1820,3 +1820,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
