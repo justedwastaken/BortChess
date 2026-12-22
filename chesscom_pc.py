@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "2.2.0"
+VERSION = "2.2.1"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -707,6 +707,9 @@ CLIENT_JS = r"""
 
   var boardCssCache = {};
   var pieceCssCache = {};
+  var boardRequest = 0;
+  var pieceRequest = 0;
+  var soundRequest = 0;
 
   function applyBoardTheme(name) {
     boardTheme = boardThemeByName(name) || 'Default';
@@ -717,6 +720,7 @@ CLIENT_JS = r"""
       return;
     }
     var requested = boardTheme;
+    var request = ++boardRequest;
     if (boardCssCache[requested]) {
       var cached = document.getElementById('bort-board-theme');
       if (!cached) {
@@ -729,7 +733,7 @@ CLIENT_JS = r"""
       return;
     }
     api('chess_get_board_image', [requested]).then(function (dataUrl) {
-      if (!dataUrl || boardTheme !== requested) { return; }  // stale answer
+      if (!dataUrl || boardTheme !== requested || request !== boardRequest) { return; }  // stale answer
       var img = new Image();
       img.onerror = function () {
         boardTheme = 'Default';
@@ -779,6 +783,7 @@ CLIENT_JS = r"""
       return;
     }
     var requested = pieceTheme;
+    var request = ++pieceRequest;
     if (pieceCssCache[requested]) {
       var cachedPiece = document.getElementById('bort-piece-theme');
       if (!cachedPiece) {
@@ -791,7 +796,7 @@ CLIENT_JS = r"""
       return;
     }
     api('chess_get_piece_set', [requested]).then(function (images) {
-      if (!images || pieceTheme !== requested) { return; }
+      if (!images || pieceTheme !== requested || request !== pieceRequest) { return; }
       if (!Object.keys(images).length) {  // nothing bundled: don't fake a selection
         pieceTheme = 'Default';
         updatePieceUi();
@@ -1158,8 +1163,9 @@ CLIENT_JS = r"""
   loadSounds();
 
   function loadSoundSet(name) {
+    var request = ++soundRequest;
     api('chess_get_sound_set', [name]).then(function (sounds) {
-      if (!sounds) { return; }
+      if (!sounds || request !== soundRequest) { return; }
       Object.keys(sounds).forEach(function (kind) { soundUrls[kind] = sounds[kind]; });
       var label = document.getElementById('sound-set-label');
       if (label) { label.textContent = name; }
