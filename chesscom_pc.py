@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "1.12.1"
+VERSION = "1.13"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -97,6 +97,10 @@ def _load_manifest(name):
 
 
 PIECE_MANIFEST = _load_manifest("piece_manifest.json")
+SOUND_MANIFEST = _load_manifest("sounds_manifest.json")
+SOUND_SET_NAMES = list(SOUND_MANIFEST.values())
+_SOUND_BY_NAME = {name.lower(): key for key, name in SOUND_MANIFEST.items()}
+_sound_set_cache = {}
 PIECE_NAMES = list(PIECE_MANIFEST.values())
 _PIECE_BY_NAME = {name.lower(): key for key, name in PIECE_MANIFEST.items()}
 PIECE_CODES = ("wp", "wn", "wb", "wr", "wq", "wk", "bp", "bn", "bb", "br", "bq", "bk")
@@ -135,6 +139,8 @@ DEFAULT_SETTINGS = {
     "hide_sidebar": False,
     "show_coordinates": True,
     "custom_css": "",
+    "custom_sounds": False,
+    "sound_set": "Chess.com Default",
 }
 
 # Hosts that serve ads, trackers or ad-auction plumbing on chess.com.
@@ -532,6 +538,7 @@ CLIENT_JS = r"""
   // Board names come from board_manifest.json; piece sets from piece_manifest.json.
   var BORT_BOARD_THEMES = %BOARD_THEMES%;
   var BORT_PIECE_THEMES = %PIECE_THEMES%;
+  var BORT_SOUND_SETS = %SOUND_SETS%;
 
   // Bort theme (bortmc.de / mail.bortmc.de): navy-violet surfaces, blue -> purple
   // accents. Kept here so the panel and logo share one palette.
@@ -1004,6 +1011,22 @@ CLIENT_JS = r"""
       '<div class="row buttons"><button id="btn-update">Check for updates</button>' +
         '<button id="btn-last">Re-analyze last</button></div>' +
       '<div class="row"><small id="update-label" style="color:#9b96b3;font-size:11px"></small></div>' +
+      '<div class="section">Sounds</div>' +
+      '<label class="row"><span><b>Custom sounds</b><small>Move, capture and check</small></span>' +
+        '<input type="checkbox" class="switch" id="set-custom-sounds"></label>' +
+      '<div class="row"><span><b>Sound set</b><small id="sound-set-label">Chess.com Default</small></span>' +
+        '<button id="btn-preview-sound" title="Preview" style="background:linear-gradient(120deg,#873ee0,#5849d9);border:0;' +
+          'color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer">\u25b6</button></div>' +
+      '<div class="row"><select id="set-sound-set" style="width:100%;background:#0b1121;color:#f7f4ff;' +
+        'border:1px solid rgba(159,119,255,.19);border-radius:8px;padding:7px 8px;font-family:inherit;font-size:12px"></select></div>' +
+      '<div class="row buttons"><button id="btn-sound-move">Move</button>' +
+        '<button id="btn-sound-capture">Capture</button><button id="btn-sound-check">Check</button></div>' +
+      '<input type="file" id="file-sound-move" accept="audio/*" style="display:none">' +
+      '<input type="file" id="file-sound-capture" accept="audio/*" style="display:none">' +
+      '<input type="file" id="file-sound-check" accept="audio/*" style="display:none">' +
+      '<div class="section">Shortcuts</div>' +
+      '<div class="row"><small>F11 fullscreen - Ctrl+, settings - F5 reload - Esc close panel<br>' +
+        'Alt+Left/Right back/forward - Ctrl+= / Ctrl+- zoom - Ctrl+0 reset zoom - Ctrl+Shift+H sidebar</small></div>' +
       '<div class="section">Layout</div>' +
       '<label class="row"><span><b>Hide sidebar</b></span>' +
         '<input type="checkbox" class="switch" id="set-hide-sidebar"></label>' +
@@ -1120,6 +1143,98 @@ CLIENT_JS = r"""
     });
   }
 
+  var soundUrls = {};
+  var soundEnabled = false;
+
+  var customSoundUrls = {};
+
+  function loadSounds() {
+    ['move', 'capture', 'check'].forEach(function (kind) {
+      api('chess_get_sound', [kind]).then(function (url) { if (url) { customSoundUrls[kind] = url; } });
+    });
+  }
+  loadSounds();
+
+  function loadSoundSet(name) {
+    api('chess_get_sound_set', [name]).then(function (sounds) {
+      if (!sounds) { return; }
+      Object.keys(sounds).forEach(function (kind) { soundUrls[kind] = sounds[kind]; });
+      var label = document.getElementById('sound-set-label');
+      if (label) { label.textContent = name; }
+    });
+  }
+
+  var sSoundSet = root.getElementById('set-sound-set');
+  if (sSoundSet) {
+    BORT_SOUND_SETS.forEach(function (name) {
+      var option = document.createElement('option');
+      option.value = name;
+      option.textContent = name;
+      sSoundSet.appendChild(option);
+    });
+    sSoundSet.addEventListener('change', function () {
+      loadSoundSet(sSoundSet.value);
+      api('chess_set_setting', ['sound_set', sSoundSet.value]);
+    });
+    var preview = root.getElementById('btn-preview-sound');
+    preview.addEventListener('click', function () {
+      var url = soundUrls.move;
+      if (!url) { return; }
+      try { new Audio(url).play(); } catch (e) {}
+    });
+  }
+
+  function playSound(kind) {
+    if (!soundEnabled) { return; }
+    var url = customSoundUrls[kind] || soundUrls[kind];
+    if (!url) { return; }
+    try { new Audio(url).play(); } catch (e) {}
+  }
+
+  function watchBoardSounds() {
+    var board = document.querySelector('wc-chess-board') || document.querySelector('#board');
+    if (!board || board.__bortSoundWatch) { return; }
+    board.__bortSoundWatch = true;
+    var previous = board.querySelectorAll('.piece').length;
+    var timer = null;
+    new MutationObserver(function () {
+      if (timer) { return; }
+      timer = setTimeout(function () {
+        timer = null;
+        var count = board.querySelectorAll('.piece').length;
+        var inCheck = board.querySelectorAll('[class*="check"]').length > 0;
+        if (inCheck) { playSound('check'); }
+        else if (count < previous) { playSound('capture'); }
+        else if (count !== previous) { playSound('move'); }
+        previous = count;
+      }, 120);
+    }).observe(board, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  }
+
+  var sCustomSounds = root.getElementById('set-custom-sounds');
+  if (sCustomSounds) {
+    ['move', 'capture', 'check'].forEach(function (kind) {
+      var button = root.getElementById('btn-sound-' + kind);
+      var input = root.getElementById('file-sound-' + kind);
+      button.addEventListener('click', function () { input.click(); });
+      input.addEventListener('change', function () {
+        var file = input.files && input.files[0];
+        if (!file) { return; }
+        var reader = new FileReader();
+        reader.onload = function () {
+          api('chess_save_sound', [kind, reader.result]).then(function (path) {
+            if (path) { soundUrls[kind] = reader.result; input.value = ''; }
+          });
+        };
+        reader.readAsDataURL(file);
+      });
+    });
+    sCustomSounds.addEventListener('change', function () {
+      soundEnabled = sCustomSounds.checked;
+      api('chess_set_setting', ['custom_sounds', soundEnabled]);
+    });
+  }
+
   var sHideSidebar = root.getElementById('set-hide-sidebar');
   var sCoordinates = root.getElementById('set-coordinates');
   var sCustomCss = root.getElementById('set-custom-css');
@@ -1226,6 +1341,7 @@ CLIENT_JS = r"""
       sTop.checked = !!s.on_top;
       sZoom.value = s.zoom || 100;
       zoomLabel.textContent = (s.zoom || 100) + '%';
+      currentZoom = s.zoom || 100;
       if (s.board_theme) { applyBoardTheme(s.board_theme); }
       if (s.piece_theme) { applyPieceTheme(s.piece_theme); }
       if (sKeepWake) { sKeepWake.checked = !!s.keep_awake; }
@@ -1236,6 +1352,8 @@ CLIENT_JS = r"""
         sEvalDark.value = s.eval_dark || '#403d39';
         sEvalVisible.checked = s.eval_visible !== false;
         if (sSiteMode) { sSiteMode.value = s.site_mode || 'auto'; }
+        if (sCustomSounds) { sCustomSounds.checked = !!s.custom_sounds; soundEnabled = sCustomSounds.checked; }
+        if (sSoundSet) { sSoundSet.value = s.sound_set || 'Chess.com Default'; loadSoundSet(sSoundSet.value); }
         if (sHideSidebar) {
           sHideSidebar.checked = !!s.hide_sidebar;
           sCoordinates.checked = s.show_coordinates !== false;
@@ -1517,6 +1635,16 @@ CLIENT_JS = r"""
     });
   }, true);
 
+  var currentZoom = 100;
+  function changeZoom(delta) {
+    currentZoom = Math.max(70, Math.min(150, currentZoom + delta));
+    api('chess_set_setting', ['zoom', currentZoom]);
+    var slider = root.getElementById('set-zoom');
+    var label = root.getElementById('zoom-label');
+    if (slider) { slider.value = currentZoom; }
+    if (label) { label.textContent = currentZoom + '%'; }
+  }
+
   document.addEventListener('keydown', function (e) {
     var key = e.key;
     if (key === ',' && (e.ctrlKey || e.metaKey)) {
@@ -1528,6 +1656,23 @@ CLIENT_JS = r"""
     } else if (key === 'F11') {
       e.preventDefault();
       api('chess_toggle_fullscreen');
+    } else if (e.altKey && key === 'ArrowLeft') {
+      history.back();
+    } else if (e.altKey && key === 'ArrowRight') {
+      history.forward();
+    } else if ((e.ctrlKey || e.metaKey) && (key === '=' || key === '+')) {
+      e.preventDefault();
+      changeZoom(10);
+    } else if ((e.ctrlKey || e.metaKey) && key === '-') {
+      e.preventDefault();
+      changeZoom(-10);
+    } else if ((e.ctrlKey || e.metaKey) && key === '0') {
+      e.preventDefault();
+      changeZoom(100 - currentZoom);
+    } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && key.toLowerCase() === 'h') {
+      e.preventDefault();
+      var toggle = root.getElementById('set-hide-sidebar');
+      if (toggle) { toggle.checked = !toggle.checked; toggle.dispatchEvent(new Event('change')); }
     }
   }, true);
 
@@ -1543,6 +1688,7 @@ CLIENT_JS = r"""
     applySurfaces();
     if (adblockOn) { hideUpsells(); }
     hideEmptyBoxes();
+    watchBoardSounds();
     if (boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
     if (!document.getElementById('bort-colors')) { pushColors(); }
@@ -1550,7 +1696,7 @@ CLIENT_JS = r"""
     applyBortChrome();
   }, 3000);
 })();
-""".replace("%VERSION%", VERSION).replace("%BOARD_THEMES%", json.dumps(BOARD_NAMES)).replace("%PIECE_THEMES%", json.dumps(PIECE_NAMES)).replace("%SURFACE_CSS%", json.dumps(BORT_SURFACE_CSS))
+""".replace("%VERSION%", VERSION).replace("%BOARD_THEMES%", json.dumps(BOARD_NAMES)).replace("%PIECE_THEMES%", json.dumps(PIECE_NAMES)).replace("%SURFACE_CSS%", json.dumps(BORT_SURFACE_CSS)).replace("%SOUND_SETS%", json.dumps(SOUND_SET_NAMES))
 
 
 # --------------------------------------------------------------------------- #
@@ -1591,6 +1737,8 @@ def chess_get_settings():
         "hide_sidebar": bool(_settings.get("hide_sidebar", False)),
         "show_coordinates": bool(_settings.get("show_coordinates", True)),
         "custom_css": str(_settings.get("custom_css") or ""),
+        "custom_sounds": bool(_settings.get("custom_sounds", False)),
+        "sound_set": str(_settings.get("sound_set") or "Chess.com Default"),
         "version": VERSION,
         "app": APP_NAME,
         "aumid": AUMID,
@@ -2005,6 +2153,67 @@ def chess_get_custom(name):
     return ""
 
 
+def chess_get_sound_set(name):
+    """Exposed as chess_get_sound_set: {move, capture, check} data URLs."""
+    key = _SOUND_BY_NAME.get(str(name or "").lower())
+    if not key:
+        return {}
+    if key in _sound_set_cache:
+        return _sound_set_cache[key]
+    result = {}
+    folder = resource(os.path.join("sounds", key))
+    for kind in ("move", "capture", "check"):
+        for ext, mime in (("mp3", "audio/mpeg"), ("ogg", "audio/ogg"), ("wav", "audio/wav"), ("webm", "audio/webm")):
+            path = os.path.join(folder, kind + "." + ext)
+            if os.path.exists(path):
+                try:
+                    with open(path, "rb") as handle:
+                        result[kind] = "data:" + mime + ";base64," + base64.b64encode(handle.read()).decode("ascii")
+                except OSError:
+                    pass
+                break
+    _sound_set_cache[key] = result
+    return result
+
+
+def chess_save_sound(name, data_url):
+    """Exposed as chess_save_sound: store an uploaded move/capture/check sound."""
+    match = re.match(r"^data:audio/(mpeg|mp3|wav|x-wav|ogg|webm);base64,(.+)$", str(data_url or ""), re.S)
+    if not match or not re.match(r"^[a-z0-9_]+$", str(name or "")):
+        return ""
+    ext = "mp3" if match.group(1) in ("mpeg", "mp3") else match.group(1).replace("x-", "")
+    folder = os.path.join(_data_dir(), "custom", "sounds")
+    try:
+        os.makedirs(folder, exist_ok=True)
+        for old in ("mp3", "wav", "ogg", "webm"):
+            try:
+                os.remove(os.path.join(folder, str(name) + "." + old))
+            except OSError:
+                pass
+        path = os.path.join(folder, str(name) + "." + ext)
+        with open(path, "wb") as handle:
+            handle.write(base64.b64decode(match.group(2)))
+        return path
+    except Exception:
+        return ""
+
+
+def chess_get_sound(name):
+    """Exposed as chess_get_sound: a stored sound as a data URL ('' if none)."""
+    if not re.match(r"^[a-z0-9_]+$", str(name or "")):
+        return ""
+    folder = os.path.join(_data_dir(), "custom", "sounds")
+    for ext, mime in (("mp3", "audio/mpeg"), ("wav", "audio/wav"), ("ogg", "audio/ogg"), ("webm", "audio/webm")):
+        path = os.path.join(folder, str(name) + "." + ext)
+        if os.path.exists(path):
+            try:
+                with open(path, "rb") as handle:
+                    return "data:" + mime + ";base64," + base64.b64encode(handle.read()).decode("ascii")
+            except OSError:
+                return ""
+    return ""
+
+
 def chess_set_setting(key, value):
     """Exposed to JS as window.pywebview.api.chess_set_setting."""
     key = str(key or "")
@@ -2048,6 +2257,13 @@ def chess_set_setting(key, value):
         _settings["show_coordinates"] = bool(value)
     elif key == "custom_css":
         _settings["custom_css"] = str(value or "")[:8000]
+    elif key == "custom_sounds":
+        _settings["custom_sounds"] = bool(value)
+    elif key == "sound_set":
+        name = value if isinstance(value, str) else ""
+        if name not in SOUND_SET_NAMES:
+            return False
+        _settings["sound_set"] = name
     else:
         return False
     _save_settings()
@@ -2268,6 +2484,9 @@ def main():
         chess_copy_last_pgn,
         chess_save_image,
         chess_get_custom,
+        chess_save_sound,
+        chess_get_sound,
+        chess_get_sound_set,
     ):
         _window.expose(handler)
 
@@ -2284,6 +2503,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
 
