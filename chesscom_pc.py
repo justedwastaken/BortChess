@@ -1,4 +1,4 @@
-"""Bort Chess.com - a native Windows desktop client for the live chess.com site.
+﻿"""Bort Chess.com - a native Windows desktop client for the live chess.com site.
 
 Uses the WebView2 engine that already ships with Windows (no bundled browser),
 so the app *is* chess.com: every change on the site shows up the moment it goes
@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "2.1.2"
+VERSION = "2.2.0"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -1463,18 +1463,25 @@ CLIENT_JS = r"""
     return rgb ? [+rgb[1], +rgb[2], +rgb[3]] : null;
   }
 
-  function bortTone(color) {
+  function bortTone(name, color) {
     var r = color[0], g = color[1], b = color[2];
     var max = Math.max(r, g, b), min = Math.min(r, g, b);
     if (max - min > 30) { return null; }  // only neutral chess.com greys/browns
     var lum = (r + g + b) / 3;
-    if (lum < 35) { return '#100d25'; }
-    if (lum < 50) { return '#17142f'; }
-    if (lum < 62) { return '#241a4a'; }
-    if (lum < 80) { return '#3a2b5e'; }
-    if (lum < 130) { return '#6f6a85'; }
-    if (lum < 190) { return '#9b96b3'; }
-    return '#f7f4ff';
+    // What the variable is FOR decides the replacement: a background must stay
+    // dark even when chess.com feeds it a light grey, or panels turn white.
+    if (/border|line|divider|outline|ring/i.test(name)) {
+      return 'rgba(159,117,255,.28)';
+    }
+    if (/text|fg|foreground|icon|label|link|title|heading|copy/i.test(name)) {
+      return lum < 110 ? '#9b96b3' : '#f7f4ff';
+    }
+    if (/bg|background|surface|panel|card|input|button|hover|active|row|menu|dropdown|modal|overlay|chip|badge|fill|elevated|tooltip|skeleton/i.test(name)) {
+      if (lum < 55) { return '#090817'; }
+      if (lum < 120) { return '#17142f'; }
+      return '#241a4a';
+    }
+    return null;
   }
 
   // Never touch chess/game colours - only the chrome palette.
@@ -1492,7 +1499,7 @@ CLIENT_JS = r"""
       if (name.indexOf('--') !== 0 || SKIP_VARS.test(name)) { continue; }
       var color = parseColor(computed.getPropertyValue(name).trim());
       if (!color) { continue; }
-      var tone = bortTone(color);
+      var tone = bortTone(name, color);
       if (tone) { rules.push(name + ': ' + tone + ' !important;'); }
     }
     if (!rules.length) { return; }
@@ -1500,6 +1507,29 @@ CLIENT_JS = r"""
     el.id = 'bort-var-theme';
     el.textContent = ':root, body { ' + rules.join(' ') + ' }';
     (document.head || document.documentElement).appendChild(el);
+  }
+
+  function paintLightSurfaces() {
+    var light = document.documentElement.classList.contains('light-mode') ||
+                document.body.classList.contains('light-mode');
+    if (light) { return; }
+    var nodes = document.querySelectorAll('div, section, article, li, tr, td, header, aside, nav, button');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.dataset.bortRepaint || (el.closest && (el.closest('#bort-client-root') ||
+          el.closest('wc-chess-board, chess-board, #board')))) { continue; }
+      var match = getComputedStyle(el).backgroundColor.match(
+        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      if (!match) { continue; }
+      var r = +match[1], g = +match[2], b = +match[3];
+      var alpha = match[4] === undefined ? 1 : +match[4];
+      if (alpha < 0.5 || Math.min(r, g, b) < 232) { continue; }  // near-white only
+      var rect = el.getBoundingClientRect();
+      if (rect.width * rect.height < 3000) { continue; }
+      el.style.setProperty('background-color', '#17142f', 'important');
+      el.style.setProperty('color', '#f7f4ff', 'important');
+      el.dataset.bortRepaint = '1';
+    }
   }
 
   // Hide empty grey placeholder boxes (e.g. the blank square in the game-over
@@ -1782,6 +1812,7 @@ CLIENT_JS = r"""
     if (adblockOn) { hideUpsells(); }
     hideEmptyBoxes();
     remapThemeVariables();
+    paintLightSurfaces();
     watchBoardSounds();
     if (boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
@@ -2633,6 +2664,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
 

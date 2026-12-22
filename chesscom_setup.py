@@ -1,4 +1,4 @@
-"""Chess.com Desktop Setup - installs the shell into %LOCALAPPDATA%\\ChessCom.
+﻿"""Chess.com Desktop Setup - installs the shell into %LOCALAPPDATA%\\ChessCom.
 
 A PyInstaller-packaged Tkinter app that embeds dist/ChessComWeb.exe as data.
 All work runs on a worker thread; progress events are pushed through a queue
@@ -22,7 +22,7 @@ import tkinter as tk
 from PIL import Image, ImageDraw
 
 APP_NAME = "Bort Chess"
-SETUP_VERSION = "2.1.2"
+SETUP_VERSION = "2.2.0"
 # Must match the AUMID used by the shell (chesscom_pc.py) and its toasts.
 AUMID = "ChessCom.Desktop"
 INSTALL_FOLDER = "ChessCom"
@@ -800,6 +800,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
 
