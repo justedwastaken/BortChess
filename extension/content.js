@@ -45,6 +45,7 @@
   }
 
   function bortTone(name, color) {
+    if (CHROME_MAP[name]) { return CHROME_MAP[name]; }
     var r = color[0], g = color[1], b = color[2];
     if (Math.max(r, g, b) - Math.min(r, g, b) > 30) { return null; }
     var lum = (r + g + b) / 3;
@@ -60,7 +61,12 @@
     return null;
   }
 
-  var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|green|red|yellow|blue|orange|teal|gold)/i;
+  var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|green|red|yellow|blue|orange|teal|gold|puzzle-to-move|result-win|confirm-draw)/i;
+  var CHROME_MAP = {
+    '--background': '#090817', '--card': '#17142f', '--accent': '#873ee0',
+    '--border': 'rgba(159,117,255,.28)', '--input': '#0b1121',
+    '--foreground': '#f7f4ff', '--muted': '#9b96b3'
+  };
 
   function remapThemeVariables() {
     if (document.getElementById('bort-var-theme')) { return; }
@@ -265,6 +271,10 @@
         'display:grid;place-items:center;font-size:17px}' +
       '.tile img{width:100%;height:100%;object-fit:cover;display:block}' +
       '.tile.selected{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}' +
+      '::-webkit-scrollbar{width:10px;height:10px}' +
+      '::-webkit-scrollbar-track{background:#100d25}' +
+      '::-webkit-scrollbar-thumb{background:#3a2b5e;border-radius:6px;border:2px solid #100d25}' +
+      '::-webkit-scrollbar-thumb:hover{background:#a78bfa}' +
       '.foot{font-size:10px;color:#77718e;margin-top:10px;border-top:1px solid rgba(159,119,255,.19);padding-top:8px}' +
       '</style>' +
       '<button id="fab" title="Bort Chess settings">\u265e</button>' +
@@ -276,6 +286,13 @@
         '<label class="row">Ad blocking <input type="checkbox" class="switch" id="set-adblock"></label>' +
         '<div class="section">Board</div><div class="grid" id="board-grid"></div>' +
         '<div class="section">Pieces</div><div class="grid" id="piece-grid"></div>' +
+        '<div class="section">Layout</div>' +
+        '<label class="row">Hide sidebar <input type="checkbox" class="switch" id="set-hide-sidebar"></label>' +
+        '<label class="row">Coordinates <input type="checkbox" class="switch" id="set-coordinates"></label>' +
+        '<div class="section">Custom CSS</div>' +
+        '<textarea id="set-custom-css" placeholder=".selector { color: red; }" style="width:100%;height:52px;background:#0b1121;' +
+          'color:#f7f4ff;border:1px solid rgba(159,119,255,.19);border-radius:8px;padding:6px;' +
+          'font:11px Consolas,monospace;resize:vertical"></textarea>' +
         '<div class="foot">Bort Chess - browser extension</div>' +
       '</div>';
     document.documentElement.appendChild(host);
@@ -327,6 +344,33 @@
     fillGrid(shadow.getElementById('piece-grid'), window.BORT_PIECES || [], function (value) {
       chrome.storage.sync.set({ piece: value });
     }, function (value) { return chrome.runtime.getURL('pieces/' + value + '/wn.webp'); });
+
+    // Layout + custom CSS, stored alongside the theme choices.
+    var layout = { hideSidebar: false, coordinates: true, customCss: '' };
+    var sidebarSwitch = shadow.getElementById('set-hide-sidebar');
+    var coordinatesSwitch = shadow.getElementById('set-coordinates');
+    var customCss = shadow.getElementById('set-custom-css');
+
+    function applyLayout() {
+      var css = [];
+      if (layout.hideSidebar) { css.push('nav#sidebar-main-menu, .base-sidebar { display: none !important; }'); }
+      if (!layout.coordinates) { css.push(':is(wc-chess-board, chess-board, .board) svg.coordinates { display: none !important; }'); }
+      if (layout.customCss) { css.push(layout.customCss); }
+      var el = document.getElementById('bort-layout');
+      if (!el) { el = document.createElement('style'); el.id = 'bort-layout'; (document.head || document.documentElement).appendChild(el); }
+      el.textContent = css.join('\n');
+    }
+
+    chrome.storage.sync.get({ hideSidebar: false, coordinates: true, customCss: '' }).then(function (stored) {
+      layout = stored;
+      sidebarSwitch.checked = !!stored.hideSidebar;
+      coordinatesSwitch.checked = stored.coordinates !== false;
+      customCss.value = stored.customCss || '';
+      applyLayout();
+    });
+    sidebarSwitch.addEventListener('change', function () { layout.hideSidebar = sidebarSwitch.checked; chrome.storage.sync.set({ hideSidebar: layout.hideSidebar }); applyLayout(); });
+    coordinatesSwitch.addEventListener('change', function () { layout.coordinates = coordinatesSwitch.checked; chrome.storage.sync.set({ coordinates: layout.coordinates }); applyLayout(); });
+    customCss.addEventListener('change', function () { layout.customCss = customCss.value; chrome.storage.sync.set({ customCss: layout.customCss }); applyLayout(); });
   }
 
 

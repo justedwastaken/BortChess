@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.3.2"
+VERSION = "2.3.3"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -970,6 +970,10 @@ CLIENT_JS = r"""
     '.buttons button:hover{background:rgba(148,95,255,.12);border-color:rgba(170,126,255,.4)}' +
     '.buttons .danger:hover{background:rgba(255,91,123,.14);border-color:rgba(255,91,123,.45)}' +
     '.hint{font-size:12.5px;color:#8f89a7;margin-top:12px;line-height:1.5}' +
+    '::-webkit-scrollbar{width:10px;height:10px}' +
+    '::-webkit-scrollbar-track{background:#100d25}' +
+    '::-webkit-scrollbar-thumb{background:#3a2b5e;border-radius:6px;border:2px solid #100d25}' +
+    '::-webkit-scrollbar-thumb:hover{background:#a78bfa}' +
     '.foot{font-size:12px;color:#77718e;margin-top:10px;border-top:1px solid rgba(159,119,255,.19);padding-top:8px}' +
     '</style>' +
     '<button id="fab" title="Bort Chess client settings (Ctrl+,)">\u265e</button>' +
@@ -1061,6 +1065,7 @@ CLIENT_JS = r"""
         '<button id="btn-toast">Test toast</button></div>' +
       '<div class="row buttons"><button id="btn-signout">Sign out</button>' +
         '<button id="btn-reset">Reset settings</button></div>' +
+      '<div class="row buttons"><button id="btn-popout">Pop out board</button></div>' +
       '<div class="row buttons"><button id="btn-fullscreen">Fullscreen (F11)</button>' +
         '<button id="btn-quit" class="danger">Quit</button></div>' +
       '<div class="hint">F11 fullscreen \u00b7 Ctrl+, settings \u00b7 F5 reload</div>' +
@@ -1481,6 +1486,7 @@ CLIENT_JS = r"""
   }
 
   function bortTone(name, color) {
+    if (CHROME_MAP[name]) { return CHROME_MAP[name]; }
     var r = color[0], g = color[1], b = color[2];
     // chess.com's green accent (buttons, highlights, badges) -> Bort violet.
     if (g > r + 12 && g > b + 12) { return '#873ee0'; }
@@ -1504,7 +1510,14 @@ CLIENT_JS = r"""
   }
 
   // Never touch chess/game colours - only the chrome palette.
-  var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|red|yellow|blue|orange|teal|gold)/i;
+  var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|red|yellow|blue|orange|teal|gold|puzzle-to-move|result-win|confirm-draw)/i;
+  // chess.com's chrome palette is warm-tinted, so it escapes the neutral check;
+  // these exact tokens are pinned to Bort tones.
+  var CHROME_MAP = {
+    '--background': '#090817', '--card': '#17142f', '--accent': '#873ee0',
+    '--border': 'rgba(159,117,255,.28)', '--input': '#0b1121',
+    '--foreground': '#f7f4ff', '--muted': '#9b96b3'
+  };
 
   function remapThemeVariables() {
     if (document.getElementById('bort-var-theme')) { return; }  // once per page
@@ -1653,6 +1666,7 @@ CLIENT_JS = r"""
 
   root.getElementById('btn-reload').addEventListener('click', function () { api('chess_reload'); });
   root.getElementById('btn-browser').addEventListener('click', function () { api('chess_open_browser'); });
+  root.getElementById('btn-popout').addEventListener('click', function () { api('chess_popout_board'); });
   root.getElementById('btn-fullscreen').addEventListener('click', function () { api('chess_toggle_fullscreen'); });
   root.getElementById('btn-quit').addEventListener('click', function () { api('chess_quit'); });
   root.getElementById('btn-chessiro').addEventListener('click', function () { api('chess_analyze_pgn', ['']); });
@@ -2517,6 +2531,20 @@ def chess_reload():
     return True
 
 
+def chess_popout_board():
+    """Exposed as chess_popout_board: the current page in its own always-on-top window."""
+    url = DEFAULT_URL
+    try:
+        url = str(_window.get_current_url() or DEFAULT_URL)
+    except Exception:
+        pass
+    try:
+        webview.create_window("Bort Chess - board", url, width=900, height=760, on_top=True)
+    except Exception:
+        return False
+    return True
+
+
 def chess_toggle_fullscreen():
     """Exposed to JS as window.pywebview.api.chess_toggle_fullscreen."""
     _run_on_ui(_window.toggle_fullscreen)
@@ -2713,6 +2741,7 @@ def main():
         chess_get_sound,
         chess_get_sound_set,
         chess_install_update,
+        chess_popout_board,
     ):
         _window.expose(handler)
 
