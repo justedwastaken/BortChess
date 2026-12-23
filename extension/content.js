@@ -254,6 +254,8 @@
 
   function applyBoard(name) {
     var el = document.getElementById('bort-board');
+    var otherBoard = document.getElementById('bort-board-theme');
+    if (otherBoard) { otherBoard.remove(); }
     if (!name) { if (el) { el.remove(); } return; }
     var url = chrome.runtime.getURL('boards/' + name);
     if (!el) { el = document.createElement('style'); el.id = 'bort-board'; (document.head || document.documentElement).appendChild(el); }
@@ -263,15 +265,43 @@
 
   function applyPiece(name) {
     var el = document.getElementById('bort-pieces');
+    // The desktop stack (Test2) uses #bort-piece-theme: clearing only our own
+    // style left its pieces on screen, so Default appeared to do nothing.
+    var otherPiece = document.getElementById('bort-piece-theme');
+    if (otherPiece) { otherPiece.remove(); }
     if (!name) { if (el) { el.remove(); } return; }
     var codes = ['wp', 'wn', 'wb', 'wr', 'wq', 'wk', 'bp', 'bn', 'bb', 'br', 'bq', 'bk'];
     if (!el) { el = document.createElement('style'); el.id = 'bort-pieces'; (document.head || document.documentElement).appendChild(el); }
-    el.textContent = codes.map(function (code) {
-      var url = chrome.runtime.getURL('pieces/' + name + '/' + code + '.webp');
-      return ':root, body { --theme-piece-set-' + code + ': url("' + url + '") !important; }\n' +
-        '.piece.' + code + ', .promotion-piece.' + code + ' { background-image: url("' + url + '") !important;' +
-        ' background-size: contain !important; background-position: center !important; background-repeat: no-repeat !important; }';
+    var urlFor = function (code) { return chrome.runtime.getURL('pieces/' + name + '/' + code + '.webp'); };
+    var varRules = codes.map(function (code) {
+      return ':root, body { --theme-piece-set-' + code + ': url("' + urlFor(code) + '") !important; }';
     }).join('\n');
+    // Per-set calibration (assets.js): scale the artwork to chess.com's
+    // default visual size; 3D sets use a tall ::after layer so the art can
+    // overhang its square / peek over the board edge (see chesscom_pc.py).
+    var metrics = (window.BORT_PIECE_METRICS && window.BORT_PIECE_METRICS[name]) || null;
+    var is3d = !!(metrics && metrics.is3d) || name.indexOf('3d_') === 0;
+    if (is3d) {
+      var bottoms = (metrics && metrics.bottom) || {};
+      var rules = [
+        'wc-chess-board, chess-board, #board, .board { overflow: visible !important; }',
+        '.piece { overflow: visible !important; }'
+      ].concat(codes.map(function (code) {
+        var bot = bottoms[code] != null ? bottoms[code] : 10;
+        return '.piece.' + code + ' { background-image: none !important; }\n' +
+          '.piece.' + code + '::after { content: "" !important; display: block; position: absolute; left: 0; bottom: ' + bot + '%; width: 100%; height: 150%; background-image: url("' + urlFor(code) + '") !important; background-size: contain !important; background-position: center bottom !important; background-repeat: no-repeat !important; pointer-events: none !important; }\n' +
+          '.promotion-piece.' + code + ' { background-image: url("' + urlFor(code) + '") !important; background-size: contain !important; background-position: center !important; background-repeat: no-repeat !important; }';
+      }));
+      el.textContent = varRules + '\n' + rules.join('\n');
+    } else {
+      var fit = metrics
+        ? 'background-size: ' + Math.round((metrics.scale || 1) * 100) + '% auto !important; background-position: center !important;'
+        : 'background-size: contain !important; background-position: center !important;';
+      el.textContent = varRules + '\n' + codes.map(function (code) {
+        return '.piece.' + code + ', .promotion-piece.' + code + ' { background-image: url("' + urlFor(code) + '") !important;' +
+          ' ' + fit + ' background-repeat: no-repeat !important; }';
+      }).join('\n');
+    }
   }
 
   function applyAll() {
@@ -279,9 +309,15 @@
     applyPiece(settings.piece);
   }
 
+  // document_start: paint surfaces/ads right away; stored themes follow as
+  // soon as storage resolves (no grey flash while chess.com boots).
+  inject('bort-surfaces', SURFACE_CSS);
+  inject('bort-users', USER_CSS);
+  inject('bort-ads', AD_CSS);
+
   chrome.storage.sync.get(settings).then(function (stored) {
     settings = Object.assign(settings, stored || {});
-    if (settings.adblock) { inject('bort-ads', AD_CSS); }
+    if (settings.adblock) { inject('bort-ads', AD_CSS); } else { var earlyAds = document.getElementById('bort-ads'); if (earlyAds) { earlyAds.remove(); } }
     inject('bort-surfaces', SURFACE_CSS);
     inject('bort-users', USER_CSS);
     fixClockContrast();
@@ -318,7 +354,7 @@
   // Clock/turn highlights change between ticks: keep timer text readable 24/7.
   setInterval(fixClockContrast, 300);
 
-  // ---- Analyze game -> Chessiro ---------------------------------------------
+  // ---- Analyze game -> WintrChess ------------------------------------------
   function looksLikePgn(text) {
     text = String(text || '');
     return /\[Event\s/.test(text) || /\[Site\s/.test(text) || (/\b1\.\s/.test(text) && (text.match(/\d+\./g) || []).length >= 3);
@@ -369,7 +405,7 @@
     event.stopPropagation();
     extractPgn(function (pgn) {
       if (!pgn) { return; }
-      chrome.storage.local.set({ pendingPgn: pgn }).then(showChessiroOverlay);
+      chrome.storage.local.set({ pendingPgn: pgn }).then(showAnalysisOverlay);
     });
   }, true);
 
@@ -510,14 +546,14 @@
   }
 
 
-  // Chessiro embedded over chess.com instead of a new tab.
-  function showChessiroOverlay() {
-    if (document.getElementById('bort-chessiro-overlay')) { return; }
+  // WintrChess embedded over chess.com instead of a new tab.
+  function showAnalysisOverlay() {
+    if (document.getElementById('bort-analysis-overlay')) { return; }
     var host = document.createElement('div');
-    host.id = 'bort-chessiro-overlay';
+    host.id = 'bort-analysis-overlay';
     host.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:#090817;';
     var frame = document.createElement('iframe');
-    frame.src = 'https://chessiro.com/game/pgn';
+    frame.src = 'https://wintrchess.com/analysis';
     frame.style.cssText = 'width:100%;height:100%;border:0;background:#fff;';
     var close = document.createElement('button');
     close.textContent = '\u00d7';

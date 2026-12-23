@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Bort Chess",
-  "version": "2.2.3",
-  "description": "Bort-themed enhancements for chess.com: ad blocking, board and piece themes, and one-click Chessiro analysis.",
+  "version": "2.2.4",
+  "description": "Bort-themed enhancements for chess.com: ad blocking, board and piece themes, and one-click WintrChess analysis.",
   "permissions": [
     "storage",
     "declarativeNetRequest",
@@ -10,7 +10,7 @@
   ],
   "host_permissions": [
     "https://www.chess.com/*",
-    "https://chessiro.com/*",
+    "https://wintrchess.com/*",
     "https://api.github.com/*"
   ],
   "background": {
@@ -34,14 +34,14 @@
         "assets.js",
         "content.js"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_start"
     },
     {
       "matches": [
-        "https://chessiro.com/*"
+        "https://wintrchess.com/*"
       ],
       "js": [
-        "chessiro.js"
+        "wintrchess.js"
       ],
       "run_at": "document_idle",
       "all_frames": true

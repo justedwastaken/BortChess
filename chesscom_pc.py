@@ -33,13 +33,15 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.11"
+VERSION = "2.4.12"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
 DEFAULT_URL = "https://www.chess.com/"
-CHESSIRO_URL = "https://chessiro.com/game/pgn"
 INSTALL_DIR_NAME = "ChessCom"
+# Game review site the "Analyze game" action hands the PGN to. WintrChess shows
+# Brilliant/Blunder labels and finishes the review in seconds.
+ANALYSIS_URL = "https://wintrchess.com/analysis"
 
 # Bort surface overrides: chess.com's grey page/panels -> Bort navy. Injected as
 # early as possible (document created) so there is no flash of the grey theme.
@@ -83,6 +85,7 @@ _sound_set_cache = {}
 PIECE_NAMES = list(PIECE_MANIFEST.values())
 _PIECE_BY_NAME = {name.lower(): key for key, name in PIECE_MANIFEST.items()}
 PIECE_CODES = ("wp", "wn", "wb", "wr", "wq", "wk", "bp", "bn", "bb", "br", "bq", "bk")
+PIECE_METRICS = {"3D - ChessKid": {"bottom": {"bb": 14.0, "bk": 10.0, "bn": 13.3, "bp": 15.3, "bq": 9.3, "br": 14.0, "wb": 14.0, "wk": 10.0, "wn": 13.3, "wp": 15.3, "wq": 9.3, "wr": 14.0}, "is3d": True}, "3D - Plastic": {"bottom": {"bb": 13.3, "bk": 9.3, "bn": 13.3, "bp": 14.7, "bq": 10.0, "br": 13.3, "wb": 13.3, "wk": 9.3, "wn": 13.3, "wp": 14.7, "wq": 9.3, "wr": 13.3}, "is3d": True}, "3D - Staunton": {"bottom": {"bb": 8.7, "bk": 3.3, "bn": 8.7, "bp": 9.3, "bq": 4.0, "br": 8.7, "wb": 8.0, "wk": 2.7, "wn": 8.7, "wp": 8.0, "wq": 4.0, "wr": 7.3}, "is3d": True}, "8-Bit": {"scale": 1.1}, "Alien": {"scale": 1.69}, "Alpha": {"scale": 1.04}, "American Football": {"scale": 1.68}, "Amogus 1": {"scale": 1.01}, "Amogus 2": {"scale": 1.02}, "Back To School": {"scale": 1.73}, "Band Class": {"scale": 1.68}, "Band Class (2)": {"scale": 0.99}, "Baseball": {"scale": 1.66}, "Bases": {"scale": 1.01}, "Basketball": {"scale": 1.73}, "Bbq": {"scale": 1.7}, "Blindfold": {"scale": 1.0}, "Book": {"scale": 0.96}, "Bubblegum": {"scale": 1.04}, "Carbolite": {"scale": 1.22}, "Cases": {"scale": 1.08}, "Celtic": {"scale": 0.9}, "Chess Pieces": {"scale": 1.69}, "Chessboart": {"scale": 1.06}, "Chessvision": {"scale": 1.28}, "Chicago": {"scale": 1.12}, "Chips": {"scale": 0.94}, "Christmas": {"scale": 0.89}, "Circus": {"scale": 1.7}, "Clash Chess": {"scale": 1.83}, "Classic": {"scale": 1.03}, "Club": {"scale": 1.01}, "Condal": {"scale": 1.0}, "Cryptids": {"scale": 1.66}, "Cs Cosmos": {"scale": 0.93}, "Cs Deep Sea": {"scale": 0.94}, "Cs Dinos": {"scale": 0.91}, "Cs Dojo": {"scale": 0.96}, "Cs Doodle": {"scale": 0.95}, "Cs Duckies": {"scale": 0.97}, "Cs Garden Bugs": {"scale": 0.95}, "Cs Goofball": {"scale": 0.93}, "Cs High Seas": {"scale": 0.96}, "Cs Invaders": {"scale": 0.98}, "Cs Midnight Gothic": {"scale": 1.03}, "Cs Monster Mash": {"scale": 1.01}, "Cs Neon Grid": {"scale": 0.9}, "Cs Pixel": {"scale": 0.92}, "Cs Polar": {"scale": 1.02}, "Cs Robots": {"scale": 0.94}, "Cs Snack Attack": {"scale": 1.02}, "Cs Spellbound": {"scale": 0.95}, "Cs Spooky": {"scale": 0.96}, "Cs Sweet Tooth": {"scale": 1.06}, "Cs Thin Line": {"scale": 1.04}, "Cs Valhalla": {"scale": 0.97}, "Cs Wild West": {"scale": 0.94}, "Cs Woodland": {"scale": 0.92}, "Dash": {"scale": 1.01}, "Dating Bachelor": {"scale": 1.7}, "Dinosaurs": {"scale": 1.7}, "Doge": {"scale": 1.13}, "Earth Day": {"scale": 1.7}, "Echiquier": {"scale": 1.06}, "Enter The Dojo": {"scale": 1.7}, "Esports World Cup": {"scale": 1.71}, "Eyes": {"scale": 0.93}, "Falcon": {"scale": 2.5}, "Fantasy": {"scale": 0.93}, "Fantasy Alt": {"scale": 0.95}, "Fly Or Dream": {"scale": 0.89}, "Freak": {"scale": 0.91}, "Freestaunton": {"scale": 1.0}, "Game Room": {"scale": 1.02}, "Geometric": {"scale": 1.04}, "Glass": {"scale": 1.0}, "Gothic": {"scale": 1.02}, "Graffiti": {"scale": 1.05}, "Grand Chess Auto": {"scale": 1.71}, "Halloween": {"scale": 1.71}, "Hartwig": {"scale": 1.15}, "Heist": {"scale": 1.7}, "Hl Anime": {"scale": 0.91}, "Hl Apollo": {"scale": 0.88}, "Hl Artemis": {"scale": 0.92}, "Hl Attack": {"scale": 0.98}, "Hl Clash": {"scale": 0.96}, "Hl Cyborg": {"scale": 1.02}, "Hl Hades": {"scale": 0.94}, "Hl Halloween": {"scale": 0.98}, "Hl Hera": {"scale": 0.89}, "Hl Juno": {"scale": 1.06}, "Hl Jupiter": {"scale": 0.97}, "Hl Mars": {"scale": 1.09}, "Hl Minerva": {"scale": 0.82}, "Hl Stone": {"scale": 0.84}, "Hl Venus": {"scale": 1.11}, "Holiday": {"scale": 1.71}, "Holidays": {"scale": 1.71}, "Icy Sea": {"scale": 1.01}, "Iowa": {"scale": 1.16}, "Julius": {"scale": 0.97}, "KPOP": {"scale": 1.71}, "Kaneo": {"scale": 1.05}, "Kaneo Midnight": {"scale": 1.05}, "Libra": {"scale": 1.1}, "Lichess Alpha": {"scale": 1.02}, "Lichess Anarcandy": {"scale": 0.96}, "Lichess Caliente": {"scale": 1.0}, "Lichess California": {"scale": 1.04}, "Lichess Cardinal": {"scale": 1.04}, "Lichess Cburnett": {"scale": 1.07}, "Lichess Celtic": {"scale": 0.93}, "Lichess Chess7": {"scale": 0.94}, "Lichess Chessnut": {"scale": 1.06}, "Lichess Companion": {"scale": 1.01}, "Lichess Cooke": {"scale": 1.04}, "Lichess Dubrovny": {"scale": 1.06}, "Lichess Fantasy": {"scale": 0.96}, "Lichess Firi": {"scale": 1.04}, "Lichess Fresca": {"scale": 1.1}, "Lichess Gioco": {"scale": 1.08}, "Lichess Governor": {"scale": 1.03}, "Lichess Horsey": {"scale": 1.02}, "Lichess Icpieces": {"scale": 1.15}, "Lichess Kiwen Suwi": {"scale": 1.03}, "Lichess Kosal": {"scale": 1.0}, "Lichess Leipzig": {"scale": 0.95}, "Lichess Letter": {"scale": 1.47}, "Lichess Maestro": {"scale": 0.98}, "Lichess Merida": {"scale": 0.97}, "Lichess Minimal Warmth": {"scale": 1.02}, "Lichess Monarchy": {"scale": 0.82}, "Lichess Mpchess": {"scale": 1.11}, "Lichess Papercut": {"scale": 0.98}, "Lichess Pirouetti": {"scale": 0.96}, "Lichess Pixel": {"scale": 0.96}, "Lichess Reillycraig": {"scale": 0.92}, "Lichess Rhosgfx": {"scale": 0.99}, "Lichess Riohacha": {"scale": 1.0}, "Lichess Shahi Ivory Brown": {"scale": 1.01}, "Lichess Shapes": {"scale": 1.01}, "Lichess Spatial": {"scale": 0.97}, "Lichess Staunty": {"scale": 1.05}, "Lichess Tatiana": {"scale": 1.05}, "Lichess Totoy": {"scale": 1.1}, "Lichess Xkcd": {"scale": 1.1}, "Light": {"scale": 1.05}, "Linear": {"scale": 1.02}, "Livius": {"scale": 1.04}, "Lneo Bitty": {"scale": 1.02}, "Lneo Bop": {"scale": 0.91}, "Lneo Fold": {"scale": 1.0}, "Lneo Loop": {"scale": 0.94}, "Lneo Mellow": {"scale": 1.03}, "Lneo Mochi": {"scale": 0.92}, "Lneo Pebble": {"scale": 1.03}, "Lneo Poppy": {"scale": 1.06}, "Lolz": {"scale": 1.0}, "Luca": {"scale": 0.99}, "Luca Wood": {"scale": 1.68}, "Lucas Alfonsox": {"scale": 1.06}, "Lucas Book Classic": {"scale": 0.84}, "Lucas Book Diagram": {"scale": 0.86}, "Lucas Book Strategie": {"scale": 0.86}, "Lucas Cartoon": {"scale": 0.96}, "Lucas Etruscan": {"scale": 1.06}, "Lucas Kilfiger": {"scale": 0.98}, "Lucas Montreal": {"scale": 0.93}, "Lucas Qwertyxp": {"scale": 0.98}, "Marble": {"scale": 0.96}, "Martins Family": {"scale": 1.7}, "Maya": {"scale": 1.0}, "Meridian": {"scale": 0.97}, "Metal": {"scale": 1.01}, "Metaltops": {"scale": 1.04}, "Mockou": {"scale": 1.0}, "Modern": {"scale": 1.08}, "Moldenke": {"scale": 1.01}, "Msfrog": {"scale": 1.0}, "Nature": {"scale": 1.04}, "Neo": {"scale": 1.78}, "Neo (2)": {"scale": 1.0}, "Neo Angle": {"scale": 1.57}, "Neo Angle (2)": {"scale": 0.92}, "Neo New": {"scale": 1.71}, "Neo-Wood": {"scale": 1.03}, "Neon": {"scale": 0.9}, "New Years": {"scale": 1.7}, "Newspaper": {"scale": 0.93}, "Noun Alfarishy": {"scale": 1.04}, "Noun Bogart": {"scale": 1.07}, "Noun Icon54": {"scale": 1.08}, "Noun Kinard": {"scale": 1.12}, "Noun Saakyan": {"scale": 1.02}, "Noun Vecon": {"scale": 1.04}, "Nyc": {"scale": 0.94}, "Ocean": {"scale": 1.01}, "Odyssey": {"scale": 1.68}, "Oslo": {"scale": 1.29}, "Penguin": {"scale": 0.92}, "Pirate": {"scale": 1.7}, "Pokemon": {"scale": 2.11}, "Pony": {"scale": 0.84}, "Prmi": {"scale": 0.93}, "Pumpkins": {"scale": 1.13}, "Qootee": {"scale": 1.01}, "Real 3D": {"bottom": {"bb": 13.3, "bk": 9.3, "bn": 13.3, "bp": 14.7, "bq": 9.3, "br": 13.3, "wb": 13.3, "wk": 9.3, "wn": 13.3, "wp": 14.7, "wq": 9.3, "wr": 13.3}, "is3d": True}, "Roman Empire": {"scale": 1.72}, "Royale": {"scale": 0.91}, "Runescape": {"scale": 1.66}, "Sahne": {"scale": 1.04}, "Sea": {"scale": 1.78}, "Sketch": {"scale": 0.97}, "Skulls": {"scale": 0.97}, "Sky": {"scale": 0.96}, "Space": {"scale": 1.02}, "Spatial": {"scale": 1.02}, "Summer": {"scale": 1.72}, "Symmetric": {"scale": 0.97}, "The Woods": {"scale": 1.72}, "Tigers": {"scale": 0.96}, "Tournament": {"scale": 1.01}, "Ultra": {"scale": 1.01}, "Vintage": {"scale": 1.0}, "Wb Brilliants": {"scale": 0.99}, "Wb Calendar": {"scale": 1.04}, "Wb Halloween": {"scale": 1.15}, "Wb Knights Dragons": {"scale": 1.02}, "Wehrmacht Soviet": {"scale": 2.5}, "Winter Athletes": {"scale": 1.71}, "Wood": {"scale": 1.01}}
 _piece_cache = {}
 _preview_cache = {}
 
@@ -132,6 +135,7 @@ AD_HOST_SUFFIXES = (
     "googleadservices.com",
     "googletagmanager.com",
     "googletagservices.com",
+    "fundingchoicesmessages.google.com",
     "google-analytics.com",
     "amazon-adsystem.com",
     "adnxs.com",
@@ -360,6 +364,123 @@ def _on_web_resource_requested(sender, args):
         pass
 
 
+EARLY_AD_CSS = (
+    "#leaderboard-atf-ad,#medium-rectangle-atf-ad,#medium-rectangle-btf-ad,"
+    "#rectangle-1,#rectangle-2,#report-ad-modal,"
+    "#google_ads_top_frame,#goog_plcm_frame,"
+    'iframe[id^="google_ads_iframe"],iframe[name^="google_ads_iframe"],'
+    'iframe[src*="doubleclick.net"],iframe[src*="googlesyndication.com"],'
+    'iframe[src*="aditude"],'
+    '[data-ad-slot],[data-ad-unit],[class*="ad-slot"],[class*="ad-container"],'
+    '[class*="ad-wrapper"],[class*="ad-unit"],[class*="ad-banner"],'
+    '[class*="advertisement"],[id^="div-gpt-ad"],[id^="google_ads_"],'
+    '[class*="game-over"] [class*="ad-"], [class*="game-over"] [class*="advert"],'
+    '[class*="game-result"] [class*="ad-"], [class*="modal"] [class*="ad-container"],'
+    '[class*="modal"] [class*="ad-slot"], [class*="modal"] [class*="ad-banner"], [class*="modal"] [class*="advert"],'
+    '[id^="ad-slot"],[id*="-ad-slot"]'
+    "{display:none !important;}"
+)
+
+
+def _early_piece_css():
+    """Piece theme CSS generated in Python so it can be injected at document
+    creation (no flash of chess.com default pieces). Mirrors CLIENT_JS."""
+    try:
+        name = str(_settings.get("piece_theme") or "Default")
+    except Exception:
+        return ""
+    if name == "Default":
+        return ""
+    images = {}
+    metrics = None
+    if name == "Custom":
+        for code in PIECE_CODES:
+            url = chess_get_custom("piece_" + code)
+            if url:
+                images[code] = url
+    else:
+        key = _PIECE_BY_NAME.get(name.lower())
+        if not key:
+            return ""
+        for code in PIECE_CODES:
+            url = _image_data_url(resource(os.path.join("pieces", key, code + ".webp")))
+            if url:
+                images[code] = url
+        metrics = PIECE_METRICS.get(name)
+    if not images:
+        return ""
+    var_rules = "\n".join(
+        '  --theme-piece-set-%s: url("%s") !important;' % (code, url)
+        for code, url in images.items()
+    )
+    if metrics and metrics.get("is3d"):
+        bottoms = metrics.get("bottom") or {}
+        rules = [
+            "wc-chess-board, chess-board, #board, .board { overflow: visible !important; }",
+            ".piece { overflow: visible !important; }",
+        ]
+        for code, url in images.items():
+            bot = bottoms.get(code, 10)
+            rules.append(".piece.%s { background-image: none !important; }" % code)
+            rules.append(
+                '.piece.%s::after { content: "" !important; display: block; position: absolute; left: 0; bottom: %s%%; width: 100%%; height: 150%%; background-image: url("%s") !important; background-size: contain !important; background-position: center bottom !important; background-repeat: no-repeat !important; pointer-events: none !important; }'
+                % (code, bot, url)
+            )
+            rules.append(
+                '.promotion-piece.%s { background-image: url("%s") !important; background-size: contain !important; background-position: center !important; background-repeat: no-repeat !important; }'
+                % (code, url)
+            )
+        class_rules = "\n".join(rules)
+    elif metrics:
+        fit = "background-size: %s%% auto !important; background-position: center !important;" % round(metrics.get("scale", 1) * 100)
+        class_rules = "\n".join(
+            '.piece.%s, .promotion-piece.%s { background-image: url("%s") !important; %s background-repeat: no-repeat !important; }'
+            % (code, code, url, fit)
+            for code, url in images.items()
+        )
+    else:
+        class_rules = "\n".join(
+            '.piece.%s, .promotion-piece.%s { background-image: url("%s") !important; background-size: contain !important; background-position: center !important; background-repeat: no-repeat !important; }'
+            % (code, code, url)
+            for code, url in images.items()
+        )
+    return ":root, body, wc-chess-board, chess-board, #board, .board {\n%s\n}\n%s" % (var_rules, class_rules)
+
+
+def _early_board_css():
+    try:
+        name = str(_settings.get("board_theme") or "Default")
+    except Exception:
+        return ""
+    if name == "Default":
+        return ""
+    url = chess_get_board_image(name)
+    if not url:
+        return ""
+    return (
+        ':is(wc-chess-board, chess-board, #board, .board) { background-image: url("%s") !important; '
+        "background-size: cover !important; background-position: center !important; background-repeat: no-repeat !important; }" % url
+    )
+
+
+def _early_extra_css():
+    css = []
+    try:
+        settings = _settings
+    except Exception:
+        return ""
+    if settings.get("hide_sidebar"):
+        css.append("nav#sidebar-main-menu, .base-sidebar { display: none !important; }")
+    if settings.get("show_coordinates") is False:
+        css.append(":is(wc-chess-board, chess-board, .board) svg.coordinates { display: none !important; }")
+    if settings.get("eval_visible") is False:
+        css.append('[class*="evaluation-bar"], [class*="evaluationbar"] { display: none !important; }')
+    custom = str(settings.get("custom_css") or "")
+    if custom:
+        css.append(custom)
+    return "\n".join(css)
+
+
 def _install_adblock(core):
     """Hook WebResourceRequested. Must run on the UI thread (WebView2 is STA)."""
     global _core
@@ -369,12 +490,16 @@ def _install_adblock(core):
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All)
         core.WebResourceRequested += _on_web_resource_requested
         # Paint the Bort navy before chess.com's own styles render (no grey flash).
+        early_ads = EARLY_AD_CSS if _settings.get("adblock", True) else ""
+        early_pieces = _early_piece_css()
+        early_board = _early_board_css()
+        early_extra = _early_extra_css()
         early = (
             "(function(){var t=null;"
             "var obs=null;"
             "function add(){"
-            "  if(!document.getElementById('bort-surfaces')){var el=document.createElement('style');"
-            "    el.id='bort-surfaces';el.textContent=%s;(document.head||document.documentElement).appendChild(el);}"
+            "  function style(id,cssText){if(cssText&&!document.getElementById(id)){var e=document.createElement('style');e.id=id;e.textContent=cssText;(document.head||document.documentElement).appendChild(e);}}"
+            "  style('bort-surfaces',%s);style('bort-adblock-css',%s);style('bort-piece-theme',%s);style('bort-board-theme',%s);style('bort-extras',%s);"
             "  var logo=document.querySelector('.sidebar-logo-image');"
             "  if(logo&&!logo.querySelector('.bort-brand')){"
             "    logo.style.visibility='hidden';"
@@ -391,7 +516,7 @@ def _install_adblock(core):
             "  schedule();"
             "});obs.observe(document.documentElement,{childList:true,subtree:true});}catch(e){}"
             "})();"
-            % json.dumps(BORT_SURFACE_CSS)
+            % (json.dumps(BORT_SURFACE_CSS), json.dumps(early_ads), json.dumps(early_pieces), json.dumps(early_board), json.dumps(early_extra))
         )
         core.AddScriptToExecuteOnDocumentCreatedAsync(early)
         _core = core
@@ -521,6 +646,7 @@ CLIENT_JS = r"""
   // Board names come from board_manifest.json; piece sets from piece_manifest.json.
   var BORT_BOARD_THEMES = %BOARD_THEMES%;
   var BORT_PIECE_THEMES = %PIECE_THEMES%;
+  var PIECE_METRICS = %PIECE_METRICS%;
   var BORT_SOUND_SETS = %SOUND_SETS%;
 
   // Bort theme (bortmc.de / mail.bortmc.de): navy-violet surfaces, blue -> purple
@@ -899,9 +1025,13 @@ CLIENT_JS = r"""
     var el = document.getElementById('bort-board-theme');
     if (boardTheme === 'Default') {
       if (el && el.parentNode) { el.parentNode.removeChild(el); }
+      var otherB = document.getElementById('bort-board');
+      if (otherB && otherB.parentNode) { otherB.parentNode.removeChild(otherB); }
       updateBoardUi();
       return;
     }
+    var otherB0 = document.getElementById('bort-board');
+    if (otherB0 && otherB0.parentNode) { otherB0.parentNode.removeChild(otherB0); }
     var requested = boardTheme;
     var request = ++boardRequest;
     if (boardCssCache[requested]) {
@@ -962,9 +1092,15 @@ CLIENT_JS = r"""
     var el = document.getElementById('bort-piece-theme');
     if (pieceTheme === 'Default') {
       if (el && el.parentNode) { el.parentNode.removeChild(el); }
+      // The extension stack (Test2) uses #bort-pieces: clearing only our own
+      // style left its pieces on screen, so Default appeared to do nothing.
+      var otherP = document.getElementById('bort-pieces');
+      if (otherP && otherP.parentNode) { otherP.parentNode.removeChild(otherP); }
       updatePieceUi();
       return;
     }
+    var otherP0 = document.getElementById('bort-pieces');
+    if (otherP0 && otherP0.parentNode) { otherP0.parentNode.removeChild(otherP0); }
     var requested = pieceTheme;
     var request = ++pieceRequest;
     if (pieceCssCache[requested]) {
@@ -990,17 +1126,35 @@ CLIENT_JS = r"""
       var variableRules = Object.keys(images).map(function (code) {
         return '  --theme-piece-set-' + code + ': url("' + images[code] + '") !important;';
       }).join('\n');
-      // 3D sets are tall: fill the square's width and anchor to its bottom edge
-      // instead of shrinking the whole piece into the square with "contain".
-      var is3d = /^3d/i.test(requested);
-      var fit = is3d
-        ? 'background-size: 100% auto !important; background-position: center bottom !important;'
-        : 'background-size: contain !important; background-position: center !important;';
-      var classRules = Object.keys(images).map(function (code) {
-        return '.piece.' + code + ', .promotion-piece.' + code + ' { ' +
-          'background-image: url("' + images[code] + '") !important; ' +
-          fit + ' background-repeat: no-repeat !important; }';
-      }).join('\n');
+      // Piece sizing: bundled sets carry a per-set scale (calibrated so the
+      // visible artwork matches chess.com's default size); 3D sets render on
+      // a tall ::after layer so their art can overhang its square (and peek
+      // over the board edge on the back rank) instead of being clipped by
+      // the square's overflow:hidden background.
+      var metrics = (PIECE_METRICS && PIECE_METRICS[requested]) || null;
+      var is3d = !!(metrics && metrics.is3d) || /^3d/i.test(requested);
+      var classRules;
+      if (is3d) {
+        var bottoms = (metrics && metrics.bottom) || {};
+        classRules = [
+          'wc-chess-board, chess-board, #board, .board { overflow: visible !important; }',
+          '.piece { overflow: visible !important; }'
+        ].concat(Object.keys(images).map(function (code) {
+          var bot = bottoms[code] != null ? bottoms[code] : 10;
+          return '.piece.' + code + ' { background-image: none !important; }\n' +
+            '.piece.' + code + '::after { content: "" !important; display: block; position: absolute; left: 0; bottom: ' + bot + '%; width: 100%; height: 150%; background-image: url("' + images[code] + '") !important; background-size: contain !important; background-position: center bottom !important; background-repeat: no-repeat !important; pointer-events: none !important; }\n' +
+            '.promotion-piece.' + code + ' { background-image: url("' + images[code] + '") !important; background-size: contain !important; background-position: center !important; background-repeat: no-repeat !important; }';
+        })).join('\n');
+      } else {
+        var fit = metrics
+          ? 'background-size: ' + Math.round((metrics.scale || 1) * 100) + '% auto !important; background-position: center !important;'
+          : 'background-size: contain !important; background-position: center !important;';
+        classRules = Object.keys(images).map(function (code) {
+          return '.piece.' + code + ', .promotion-piece.' + code + ' { ' +
+            'background-image: url("' + images[code] + '") !important; ' +
+            fit + ' background-repeat: no-repeat !important; }';
+        }).join('\n');
+      }
       var css = ':root, body, wc-chess-board, chess-board, #board, .board {\n' +
         variableRules + '\n}\n' + classRules;
       var style = document.getElementById('bort-piece-theme');
@@ -1226,7 +1380,7 @@ CLIENT_JS = r"""
       '<div class="section">Client</div>' +
       '<div class="row buttons"><button id="btn-reload">Reload</button>' +
         '<button id="btn-browser">Open in browser</button></div>' +
-      '<div class="row buttons"><button id="btn-chessiro">Open Chessiro</button>' +
+      '<div class="row buttons"><button id="btn-analysis">Open WintrChess</button>' +
         '<button id="btn-toast">Test toast</button></div>' +
       '<div class="row buttons"><button id="btn-signout">Sign out</button>' +
         '<button id="btn-reset">Reset settings</button></div>' +
@@ -1697,7 +1851,7 @@ CLIENT_JS = r"""
   });
   root.getElementById('btn-fullscreen').addEventListener('click', function () { api('chess_toggle_fullscreen'); });
   root.getElementById('btn-quit').addEventListener('click', function () { api('chess_quit'); });
-  root.getElementById('btn-chessiro').addEventListener('click', function () { api('chess_analyze_pgn', ['']); });
+  root.getElementById('btn-analysis').addEventListener('click', function () { api('chess_analyze_pgn', ['']); });
   root.getElementById('btn-toast').addEventListener('click', function () { api('chess_test_notification'); });
   var sAutostart = root.getElementById('set-autostart');
   var sKeepWake = root.getElementById('set-keepawake');
@@ -1751,10 +1905,10 @@ CLIENT_JS = r"""
     });
   });
 
-  // ---- Analyze game -> Chessiro --------------------------------------------
+  // ---- Analyze game -> WintrChess -----------------------------------------
   // When "Analyze game" is clicked, take over the click, extract the PGN (the
   // game page exposes it via Share -> PGN, other pages may have it in the DOM),
-  // copy it, open Chessiro and submit it there.
+  // copy it, open WintrChess and start the review there.
   var pendingPgn = '';
   var pendingPgnAt = 0;
 
@@ -1934,7 +2088,7 @@ CLIENT_JS = r"""
   // Clock/turn highlights change between ticks: keep timer text readable 24/7.
   setInterval(fixClockContrast, 300);
 })();
-""".replace("%VERSION%", VERSION).replace("%BOARD_THEMES%", json.dumps(BOARD_NAMES)).replace("%PIECE_THEMES%", json.dumps(PIECE_NAMES)).replace("%SURFACE_CSS%", json.dumps(BORT_SURFACE_CSS)).replace("%SOUND_SETS%", json.dumps(SOUND_SET_NAMES))
+""".replace("%VERSION%", VERSION).replace("%BOARD_THEMES%", json.dumps(BOARD_NAMES)).replace("%PIECE_THEMES%", json.dumps(PIECE_NAMES)).replace("%SURFACE_CSS%", json.dumps(BORT_SURFACE_CSS)).replace("%SOUND_SETS%", json.dumps(SOUND_SET_NAMES)).replace("%PIECE_METRICS%", json.dumps(PIECE_METRICS))
 
 
 # --------------------------------------------------------------------------- #
@@ -2074,18 +2228,45 @@ def _copy_text(text):
                 pass
 
 
-# Fills Chessiro's PGN box and submits it. %PGN% is replaced with a JSON string.
-CHESSIRO_INJECT_JS = r"""
+# Cosmetic ad blocking for WintrChess (the desktop client's network filter
+# already blocks googlesyndication/googletagmanager/fundingchoicesmessages;
+# this hides the empty AdSense slots and any consent dialog that slips through).
+# Keep in sync with WINTR_CSS in extension/wintrchess.js.
+WINTR_AD_CSS = (
+    "ins.adsbygoogle,.adsbygoogle,[data-ad-client],[data-ad-slot],"
+    "iframe[id^='google_ads_iframe'],iframe[name^='google_ads_iframe'],"
+    "iframe[src*='doubleclick.net'],iframe[src*='googlesyndication.com'],"
+    "#google_ads_top_frame,#fc-consent-root,.fc-consent-root{display:none !important;}"
+)
+
+# Fills WintrChess's PGN box and starts the review. %PGN% is replaced with a JSON string.
+WINTR_INJECT_JS = r"""
 (function () {
-  if (location.pathname.indexOf('/review') !== -1) { return 'submitted'; }
   var pgn = %PGN%;
+  var want = String(pgn || '').trim();
+  // WintrChess swaps the PGN box for the report in place (URL stays /analysis).
+  var buttons = document.querySelectorAll('button');
+  var report = false, i;
+  for (i = 0; i < buttons.length; i++) {
+    if ((buttons[i].textContent || '').replace(/\s+/g, ' ').trim() === 'Report') { report = true; }
+  }
+  var text = document.body ? (document.body.innerText || '') : '';
+  if (report || /Accuracies|Solving the CAPTCHA|Evaluating/.test(text)) { return 'submitted'; }
+  // A fresh profile can show WintrChess's Google consent dialog over the form.
+  var consent = document.querySelector('.fc-cta-do-not-consent, .fc-cta-consent');
+  if (consent) { consent.click(); }
   var area = document.querySelector('textarea[data-bort-pgn]');
   if (!area) {
-    area = document.querySelector('textarea');
-    if (area) { area.dataset.bortPgn = '1'; }  // only ever touch this element
+    var areas = document.querySelectorAll('textarea');
+    for (i = 0; i < areas.length; i++) {
+      if (/pgn/i.test(areas[i].placeholder || '') || areas.length === 1) {
+        area = areas[i];
+        area.dataset.bortPgn = '1';  // only ever touch this element
+        break;
+      }
+    }
   }
   if (!area) { return 'no-input'; }
-  var want = pgn.trim();
   if (area.value.trim() !== want) {
     var setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
     setter.call(area, pgn);
@@ -2093,32 +2274,46 @@ CHESSIRO_INJECT_JS = r"""
     area.dispatchEvent(new Event('change', { bubbles: true }));
     area.dataset.bortClicked = '';
   }
+  if (area.value.trim() !== want) { return 'set-failed'; }
+  var now = Date.now();
+  if (area.dataset.bortClicked && now - parseInt(area.dataset.bortClickedAt || '0', 10) > 5000) {
+    area.dataset.bortClicked = '';
+  }
   var clicks = parseInt(area.dataset.bortClicks || '0', 10);
   if (!area.dataset.bortClicked && clicks < 3) {
     area.dataset.bortClicked = '1';
+    area.dataset.bortClickedAt = String(now);
     area.dataset.bortClicks = String(clicks + 1);
     setTimeout(function () {
-      if (!area.isConnected || area.value.trim() !== want) { area.dataset.bortClicked = ''; return; }
-      var buttons = document.querySelectorAll('button');
-      for (var i = 0; i < buttons.length; i++) {
-        if (/analy/i.test(buttons[i].textContent || '') && !buttons[i].disabled) {
-          buttons[i].click();
+      if (!area.isConnected) { return; }
+      var btns = document.querySelectorAll('button');
+      for (var j = 0; j < btns.length; j++) {
+        var label = (btns[j].textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if ((label === 'analyse' || label === 'analyze') && !btns[j].disabled) {
+          btns[j].click();
           return;
         }
       }
       area.dataset.bortClicked = '';
     }, 500);
   }
-  return area.value.trim() === want ? 'filled' : 'set-failed';
+  return 'filled';
 })()
 """
 
-# Floating Bort-themed controls shown when Chessiro is open in the window.
+# Floating Bort-themed controls + ad-free styling shown when WintrChess is open
+# in the window. %ANALYSIS_AD_CSS% is replaced with a JSON string.
 BACK_JS = r"""
 (function () {
-  if (document.getElementById('bort-chessiro-bar')) { return; }
+  if (!document.getElementById('bort-analysis-css')) {
+    var style = document.createElement('style');
+    style.id = 'bort-analysis-css';
+    style.textContent = %ANALYSIS_AD_CSS%;
+    (document.head || document.documentElement).appendChild(style);
+  }
+  if (document.getElementById('bort-analysis-bar')) { return; }
   var host = document.createElement('div');
-  host.id = 'bort-chessiro-bar';
+  host.id = 'bort-analysis-bar';
   host.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:2147483647;';
   var root = host.attachShadow({ mode: 'open' });
   root.innerHTML =
@@ -2142,7 +2337,7 @@ BACK_JS = r"""
     '</style>' +
     '<div class="bar">' +
       '<div class="mark"><span>\u265e</span></div>' +
-      '<span class="label">Bort Chess \u00b7 Chessiro</span>' +
+      '<span class="label">Bort Chess \u00b7 WintrChess</span>' +
       '<button id="back" title="Go back to Chess.com">\u2190 Chess.com</button>' +
       '<button id="exit" title="Exit the analysis">\u2715</button>' +
     '</div>';
@@ -2161,7 +2356,7 @@ _pending_pgn = ""
 def _inject_pgn(window, pgn):
     if window is None:
         return
-    script = CHESSIRO_INJECT_JS.replace("%PGN%", json.dumps(pgn))
+    script = WINTR_INJECT_JS.replace("%PGN%", json.dumps(pgn))
     deadline = time.time() + 50
     stable = 0
     while time.time() < deadline:
@@ -2180,11 +2375,15 @@ def _inject_pgn(window, pgn):
         time.sleep(1.0)
 
 
+def _back_js():
+    return BACK_JS.replace("%ANALYSIS_AD_CSS%", json.dumps(WINTR_AD_CSS))
+
+
 def chess_analyze_pgn(pgn):
     """Exposed to JS as window.pywebview.api.chess_analyze_pgn.
 
-    Copies the PGN to the clipboard, opens Chessiro in the Bort window itself
-    and submits the PGN once the page is ready.
+    Copies the PGN to the clipboard, opens WintrChess in the Bort window itself
+    and starts the review once the page is ready.
     """
     global _pending_pgn
     pgn = str(pgn or "").strip()
@@ -2193,9 +2392,9 @@ def chess_analyze_pgn(pgn):
         _record_pgn(pgn)
     _pending_pgn = pgn
     try:
-        _window.load_url(CHESSIRO_URL)
+        _window.load_url(ANALYSIS_URL)
     except Exception:
-        webbrowser.open(CHESSIRO_URL)
+        webbrowser.open(ANALYSIS_URL)
     return True
 
 
@@ -2731,10 +2930,10 @@ def _on_loaded():
     except Exception:
         pass
     host = (urlparse(url).hostname or "").lower()
-    if host == "chessiro.com" or host.endswith(".chessiro.com"):
-        # Analysis view: Bort exit controls + submit the PGN we came with.
+    if host == "wintrchess.com" or host.endswith(".wintrchess.com"):
+        # Analysis view: Bort exit controls, ad-free styling + start the review.
         try:
-            _window.evaluate_js(BACK_JS)
+            _window.evaluate_js(_back_js())
         except Exception:
             pass
         if _pending_pgn:

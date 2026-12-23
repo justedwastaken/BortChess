@@ -92,7 +92,7 @@ Click the violet knight button in the bottom-right corner of the page (or press
 | **Custom uploads** | Your own board image or piece set (files named wp, wn, ... bk). |
 | **Layout** | Hide sidebar, coordinates on/off, and a free-form **Custom CSS** box. |
 | **System** | Start with Windows, keep screen awake, update check, re-analyze last game. |
-| **Reload / Open in browser / Open Chessiro / Test toast / Sign out / Reset settings / Fullscreen / Quit** | Window, session and diagnostic controls. |
+| **Reload / Open in browser / Open WintrChess / Test toast / Sign out / Reset settings / Fullscreen / Quit** | Window, session and diagnostic controls. |
 
 Settings persist in `%LOCALAPPDATA%\ChessCom\settings.json`. Keyboard shortcuts:
 **F11** fullscreen, **Ctrl+,** settings, **F5** reload, **Esc** closes the panel.
@@ -157,21 +157,22 @@ the page as WebP data URLs over the bridge. The artwork belongs to chess.com/lic
 
 `extension/` is a Manifest V3 WebExtension with the same core: chess.com ad
 blocking (declarativeNetRequest), Bort navy surfaces, board/piece themes (12
-boards + 8 piece sets bundled to stay small), and Analyze game -> Chessiro via a
-background tab. It targets **Orion on iOS** and extension-capable Android
+boards + 8 piece sets bundled to stay small), and Analyze game -> WintrChess in an
+overlay. It targets **Orion on iOS** and extension-capable Android
 browsers (**Firefox, Edge, Kiwi, Samsung Internet**); see `extension/README.md`
 for install steps on each.
 
-### Analyze game â†’ Chessiro
+### Analyze game â†’ WintrChess
 
 Clicking â€œAnalyze gameâ€ (or â€œGame Reviewâ€) after a game hooks the click, finds
 the PGN on the page (Share â†’ PGN, or captures one the site copies to the
-clipboard), copies it and opens [Chessiro](https://chessiro.com/game/pgn) **in
+clipboard), copies it and opens [WintrChess](https://wintrchess.com/analysis) **in
 the Bort window itself** (no second window) and submits the PGN automatically.
-While Chessiro is open a Bort bar sits in the bottom-left corner with a
-Bort-themed **âœ•** (exit the analysis) and **â† Chess.com** button, both returning
-to chess.com. If no PGN can be found, nothing happens; the â€œOpen Chessiroâ€
-button opens the page without a PGN.
+WintrChess's ad slots and Google consent dialog are hidden. While WintrChess is
+open a Bort bar sits in the bottom-left corner with a Bort-themed **âœ•** (exit
+the analysis) and **â† Chess.com** button, both returning to chess.com. If no
+PGN can be found, nothing happens; the â€œOpen WintrChessâ€ button opens the page
+without a PGN.
 
 ## How it works
 
