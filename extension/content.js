@@ -48,6 +48,7 @@
   function bortTone(name, color) {
     if (CHROME_MAP[name]) { return CHROME_MAP[name]; }
     var r = color[0], g = color[1], b = color[2];
+    if (g > r + 12 && g > b + 12) { return '#873ee0'; }  // chess.com green accent
     if (Math.max(r, g, b) - Math.min(r, g, b) > 30) { return null; }
     var lum = (r + g + b) / 3;
     if (/border|line|divider|outline|ring/i.test(name)) { return 'rgba(159,117,255,.28)'; }
@@ -105,6 +106,29 @@
       el.style.setProperty('background-color', lum < 55 ? '#090817' : (lum < 120 ? '#17142f' : '#241a4a'), 'important');
       el.style.setProperty('color', '#f7f4ff', 'important');
       el.dataset.bortRepaint = '1';
+    }
+  }
+
+  function fixContrast() {
+    var nodes = document.querySelectorAll('span, div, a, b, strong, small, p, td');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')) { continue; }
+      if (!/^(SPAN|DIV|A|B|STRONG|SMALL|P|TD)$/.test(el.tagName) || el.children.length > 2) { continue; }
+      var fg = parseColor(getComputedStyle(el).color);
+      if (!fg || (fg[0] + fg[1] + fg[2]) / 3 < 160) { continue; }
+      var bg = null;
+      var parent = el;
+      for (var depth = 0; parent && depth < 8 && !bg; depth++, parent = parent.parentElement) {
+        var match = getComputedStyle(parent).backgroundColor.match(
+          /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (match && (match[4] === undefined || +match[4] > 0.5)) { bg = [+match[1], +match[2], +match[3]]; }
+      }
+      if (!bg) { bg = [9, 8, 23]; }
+      if ((bg[0] + bg[1] + bg[2]) / 3 > 150) {
+        el.style.setProperty('background-color', '#17142f', 'important');
+        el.style.setProperty('color', '#f7f4ff', 'important');
+      }
     }
   }
 
@@ -169,7 +193,15 @@
   chrome.storage.onChanged.addListener(function (changes) {
     if (changes.board) { settings.board = changes.board.newValue || ''; applyBoard(settings.board); }
     if (changes.piece) { settings.piece = changes.piece.newValue || ''; applyPiece(settings.piece); }
-    if (changes.adblock) { settings.adblock = !!changes.adblock.newValue; if (settings.adblock) { inject('bort-ads', AD_CSS); } }
+    if (changes.adblock) {
+      settings.adblock = !!changes.adblock.newValue;
+      if (settings.adblock) {
+        inject('bort-ads', AD_CSS);
+      } else {
+        var adStyle = document.getElementById('bort-ads');
+        if (adStyle) { adStyle.remove(); }
+      }
+    }
   });
 
   setInterval(function () {
@@ -178,6 +210,7 @@
     inject('bort-users', USER_CSS);
     remapThemeVariables();
     paintNeutralSurfaces();
+    fixContrast();
     brand();
     if (!document.getElementById('bort-board') && settings.board) { applyBoard(settings.board); }
     if (!document.getElementById('bort-pieces') && settings.piece) { applyPiece(settings.piece); }
