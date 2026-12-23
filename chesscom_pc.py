@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.1"
+VERSION = "2.4.2"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -820,11 +820,16 @@ CLIENT_JS = r"""
       var variableRules = Object.keys(images).map(function (code) {
         return '  --theme-piece-set-' + code + ': url("' + images[code] + '") !important;';
       }).join('\n');
+      // 3D sets are tall: fill the square's width and anchor to its bottom edge
+      // instead of shrinking the whole piece into the square with "contain".
+      var is3d = /^3d/i.test(requested);
+      var fit = is3d
+        ? 'background-size: 100% auto !important; background-position: center bottom !important;'
+        : 'background-size: contain !important; background-position: center !important;';
       var classRules = Object.keys(images).map(function (code) {
         return '.piece.' + code + ', .promotion-piece.' + code + ' { ' +
           'background-image: url("' + images[code] + '") !important; ' +
-          'background-size: contain !important; background-position: center !important; ' +
-          'background-repeat: no-repeat !important; }';
+          fit + ' background-repeat: no-repeat !important; }';
       }).join('\n');
       var css = ':root, body, wc-chess-board, chess-board, #board, .board {\n' +
         variableRules + '\n}\n' + classRules;
@@ -882,7 +887,7 @@ CLIENT_JS = r"""
       css.push('[class*="evaluation-bar"], [class*="evaluationbar"] { display: none !important; }');
     }
     var mode = colors.mode || 'auto';
-    var light = mode === 'light' || (mode === 'auto' && siteIsLight());
+    var light = false;  // always dark Bort surfaces (the extension-proven path)
     var surfaces = document.getElementById('bort-surfaces');
     if (!surfaces) {
       surfaces = document.createElement('style');
@@ -1651,7 +1656,6 @@ CLIENT_JS = r"""
   }
 
   applyBrand();
-  applyBortChrome();
 
   sAd.addEventListener('change', function () {
     applyAdblock(sAd.checked);
@@ -1917,7 +1921,6 @@ CLIENT_JS = r"""
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
     if (!document.getElementById('bort-colors')) { pushColors(); }
     applyBrand();
-    applyBortChrome();
   }, 3000);
 })();
 """.replace("%VERSION%", VERSION).replace("%BOARD_THEMES%", json.dumps(BOARD_NAMES)).replace("%PIECE_THEMES%", json.dumps(PIECE_NAMES)).replace("%SURFACE_CSS%", json.dumps(BORT_SURFACE_CSS)).replace("%SOUND_SETS%", json.dumps(SOUND_SET_NAMES))
