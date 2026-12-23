@@ -31,8 +31,8 @@ from urllib.parse import urlparse
 
 import webview
 
-APP_NAME = "Bort Chess.com"
-VERSION = "2.2.5"
+APP_NAME = "Bort Chess"
+VERSION = "2.2.6"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
