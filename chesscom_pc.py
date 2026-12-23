@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.10"
+VERSION = "2.4.11"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -548,7 +548,6 @@ CLIENT_JS = r"""
   // ---- Bort theming: ported verbatim from the verified extension ----------
   var SURFACE_CSS = %SURFACE_CSS%;
   var USER_CSS = ":is([class*='user-username'], [class*='user-rating'], [class*='user-block']) { background-color: #241a4a !important; color: #f7f4ff !important; }" +
-    " [class*='clock'], [class*='clock'] *, [class*='time-monospace'], [class*='time-monospace'] * { color: #ffffff !important; }" +
     " [class*='evaluation-bar'] [class*='score'], .board-layout-evaluation { color: #f7f4ff !important; }";
 
   function injectStyle(id, css) {
@@ -657,6 +656,102 @@ CLIENT_JS = r"""
     }
   }
 
+  // Timers/clocks: pick black or white text from the clock's real background
+  // (turn highlight, inactive clock, gradients, transparent wrappers), so the
+  // time stays readable whatever state chess.com puts the clock in.
+  function parseRgba(value) {
+    var m = String(value || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (!m) { return null; }
+    return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+  }
+
+  function blendRgba(top, base) {
+    var a = top[3];
+    return [top[0] * a + base[0] * (1 - a), top[1] * a + base[1] * (1 - a), top[2] * a + base[2] * (1 - a)];
+  }
+
+  function gradientAverage(bgImage) {
+    if (!bgImage || bgImage === 'none' || bgImage.indexOf('gradient') === -1) { return null; }
+    var matches = bgImage.match(/rgba?\(\d+,\s*\d+,\s*\d+(?:,\s*[\d.]+)?\)/g) || [];
+    if (!matches.length) { return null; }
+    var sum = [0, 0, 0, 0];
+    for (var i = 0; i < matches.length; i++) {
+      var c = parseRgba(matches[i]);
+      if (!c) { continue; }
+      sum[0] += c[0] * c[3]; sum[1] += c[1] * c[3]; sum[2] += c[2] * c[3]; sum[3] += c[3];
+    }
+    if (!sum[3]) { return null; }
+    return [sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3], 1];
+  }
+
+  function clockBackground(el) {
+    var layers = [];
+    var cs = getComputedStyle(el);
+    var own = parseRgba(cs.backgroundColor);
+    if (!own || own[3] <= 0.05) { own = gradientAverage(cs.backgroundImage); }
+    if (own && own[3] > 0.05) {
+      layers.push(own);
+    } else {
+      // Transparent wrapper: the visible chip may be a child filling the clock.
+      var rect = el.getBoundingClientRect();
+      var area = rect.width * rect.height;
+      var best = null, bestArea = 0;
+      var kids = el.querySelectorAll('*');
+      for (var i = 0; i < kids.length; i++) {
+        var kcs = getComputedStyle(kids[i]);
+        var kbg = parseRgba(kcs.backgroundColor);
+        if (!kbg || kbg[3] <= 0.05) { kbg = gradientAverage(kcs.backgroundImage); }
+        if (!kbg || kbg[3] <= 0.05) { continue; }
+        var kr = kids[i].getBoundingClientRect();
+        var ka = kr.width * kr.height;
+        if (area && ka < area * 0.3) { continue; }
+        if (ka > bestArea) { bestArea = ka; best = kbg; }
+      }
+      if (best) { layers.push(best); }
+    }
+    var node = el.parentElement, guard = 0;
+    while (node && guard++ < 80) {
+      var pcs = getComputedStyle(node);
+      var pbg = parseRgba(pcs.backgroundColor);
+      if (!pbg || pbg[3] <= 0.05) { pbg = gradientAverage(pcs.backgroundImage); }
+      if (pbg && pbg[3] > 0.05) {
+        layers.push(pbg);
+        if (pbg[3] >= 0.999) { break; }
+      }
+      node = node.parentElement;
+    }
+    var base = [9, 8, 23];
+    var last = layers[layers.length - 1];
+    if (last && last[3] >= 0.999) {
+      base = [last[0], last[1], last[2]];
+      layers.pop();
+    } else if (last) {
+      base = blendRgba(last, base);
+      layers.pop();
+    }
+    for (var k = layers.length - 1; k >= 0; k--) {
+      base = blendRgba(layers[k], base);
+    }
+    return base;
+  }
+
+  function fixClockContrast() {
+    var nodes = document.querySelectorAll("[class*='clock'], [class*='time-monospace']");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.closest('[class*="eval"]')) { continue; }
+      var bg = clockBackground(el);
+      var brightness = (bg[0] * 299 + bg[1] * 587 + bg[2] * 114) / 1000;
+      var color = brightness >= 140 ? '#000000' : '#ffffff';
+      el.style.setProperty('color', color, 'important');
+      var kids = el.querySelectorAll('*');
+      for (var k = 0; k < kids.length; k++) {
+        if (kids[k].tagName === 'STYLE' || kids[k].tagName === 'SCRIPT') { continue; }
+        kids[k].style.setProperty('color', color, 'important');
+      }
+    }
+  }
+
   // Hide ad-removal / upsell buttons now that ads are blocked anyway.
   function hideUpsells() {
     var nodes = document.querySelectorAll('a, button');
@@ -675,6 +770,7 @@ CLIENT_JS = r"""
 
   applySurfaces();
   injectStyle('bort-users', USER_CSS);
+  fixClockContrast();
   hideUpsells();
 
   // Apply a chess.com board texture locally. The board is painted as one
@@ -1828,12 +1924,15 @@ CLIENT_JS = r"""
     remapThemeVariables();
     paintNeutralSurfaces();
     fixContrast();
+    fixClockContrast();
     watchBoardSounds();
     if (boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
     if (!document.getElementById('bort-colors') && colorsChanged()) { pushColors(); }
     applyBrand();
   }, 3000);
+  // Clock/turn highlights change between ticks: keep timer text readable 24/7.
+  setInterval(fixClockContrast, 300);
 })();
 """.replace("%VERSION%", VERSION).replace("%BOARD_THEMES%", json.dumps(BOARD_NAMES)).replace("%PIECE_THEMES%", json.dumps(PIECE_NAMES)).replace("%SURFACE_CSS%", json.dumps(BORT_SURFACE_CSS)).replace("%SOUND_SETS%", json.dumps(SOUND_SET_NAMES))
 
