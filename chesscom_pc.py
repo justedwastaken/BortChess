@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.3.1"
+VERSION = "2.3.2"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -71,9 +71,10 @@ BORT_SURFACE_CSS = "\n".join((
     "[class*='cc-bg-secondary'], [class*='cc-bg-primary'] { background-color: #17142f !important; }",
     "[class*='cc-switch-button'] { background-color: #2a2446 !important; }",
     # Clocks and move timers: white text everywhere, on a Bort chip.
-    "[class*='clock'], [class*='move-time'] {",
-    "  color: #ffffff !important; background-color: #17142f !important;",
+    "[class*='clock'], [class*='clock'] *, [class*='move-time'], [class*='move-time'] * {",
+    "  color: #ffffff !important;",
     "}",
+    "[class*='clock'], [class*='move-time'] { background-color: #17142f !important; }",
 ))
 
 

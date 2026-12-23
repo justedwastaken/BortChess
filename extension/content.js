@@ -12,7 +12,8 @@
     '.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }'
   ].join('\n');
 
-  var USER_CSS = ":is([class*='cc-user-username'], [class*='cc-user-rating']) { background-color: #241a4a !important; color: #f7f4ff !important; }";
+  var USER_CSS = ":is([class*='cc-user-username'], [class*='cc-user-rating']) { background-color: #241a4a !important; color: #f7f4ff !important; }" +
+    " [class*='clock'], [class*='clock'] * { color: #ffffff !important; }";
 
   var AD_CSS = [
     '#leaderboard-atf-ad,#medium-rectangle-atf-ad,#medium-rectangle-btf-ad,',
