@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.2.9"
+VERSION = "2.3.0"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -1479,6 +1479,8 @@ CLIENT_JS = r"""
 
   function bortTone(name, color) {
     var r = color[0], g = color[1], b = color[2];
+    // chess.com's green accent (buttons, highlights, badges) -> Bort violet.
+    if (g > r + 12 && g > b + 12) { return '#873ee0'; }
     var max = Math.max(r, g, b), min = Math.min(r, g, b);
     if (max - min > 30) { return null; }  // only neutral chess.com greys/browns
     var lum = (r + g + b) / 3;
@@ -1499,7 +1501,7 @@ CLIENT_JS = r"""
   }
 
   // Never touch chess/game colours - only the chrome palette.
-  var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|green|red|yellow|blue|orange|teal|gold)/i;
+  var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|red|yellow|blue|orange|teal|gold)/i;
 
   function remapThemeVariables() {
     if (document.getElementById('bort-var-theme')) { return; }  // once per page
