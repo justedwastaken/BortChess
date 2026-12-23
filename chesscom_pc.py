@@ -21,6 +21,7 @@ import ctypes
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.3.4"
+VERSION = "2.4.0"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -1068,6 +1069,8 @@ CLIENT_JS = r"""
       '<div class="row buttons"><button id="btn-signout">Sign out</button>' +
         '<button id="btn-reset">Reset settings</button></div>' +
       '<div class="row buttons"><button id="btn-popout">Pop out board</button></div>' +
+      '<div class="row buttons"><button id="btn-folder">Open data folder</button>' +
+        '<button id="btn-clear-cache">Clear web cache</button></div>' +
       '<div class="row buttons"><button id="btn-fullscreen">Fullscreen (F11)</button>' +
         '<button id="btn-quit" class="danger">Quit</button></div>' +
       '<div class="hint">F11 fullscreen \u00b7 Ctrl+, settings \u00b7 F5 reload</div>' +
@@ -1672,6 +1675,14 @@ CLIENT_JS = r"""
   root.getElementById('btn-reload').addEventListener('click', function () { api('chess_reload'); });
   root.getElementById('btn-browser').addEventListener('click', function () { api('chess_open_browser'); });
   root.getElementById('btn-popout').addEventListener('click', function () { api('chess_popout_board'); });
+  root.getElementById('btn-folder').addEventListener('click', function () { api('chess_open_data_folder'); });
+  root.getElementById('btn-clear-cache').addEventListener('click', function () {
+    api('chess_clear_web_cache').then(function (count) {
+      root.getElementById('update-label').textContent = count
+        ? 'Cleared ' + count + ' caches - reload to apply.'
+        : 'Nothing cleared (close the app completely first).';
+    });
+  });
   root.getElementById('btn-fullscreen').addEventListener('click', function () { api('chess_toggle_fullscreen'); });
   root.getElementById('btn-quit').addEventListener('click', function () { api('chess_quit'); });
   root.getElementById('btn-chessiro').addEventListener('click', function () { api('chess_analyze_pgn', ['']); });
@@ -2180,6 +2191,35 @@ def chess_back_to_chesscom():
     except Exception:
         pass
     return True
+
+
+def chess_open_data_folder():
+    """Exposed as chess_open_data_folder."""
+    try:
+        os.startfile(_data_dir())
+    except Exception:
+        pass
+    return True
+
+
+def chess_clear_web_cache():
+    """Exposed as chess_clear_web_cache: delete WebView2 caches only.
+
+    Cookies, localStorage, themes and settings are kept, so the user stays
+    signed in. Run it while the app is closed for the best result.
+    """
+    profile = os.path.join(_data_dir(), "webview", "EBWebView", "Default")
+    removed = 0
+    for part in ("Cache", "Code Cache", "GPUCache", "DawnGraphiteCache",
+                 "DawnWebGPUCache", os.path.join("Service Worker", "CacheStorage")):
+        path = os.path.join(profile, part)
+        if os.path.isdir(path):
+            try:
+                shutil.rmtree(path)
+                removed += 1
+            except OSError:
+                pass
+    return removed
 
 
 def chess_reset_settings():
@@ -2747,6 +2787,8 @@ def main():
         chess_get_sound_set,
         chess_install_update,
         chess_popout_board,
+        chess_open_data_folder,
+        chess_clear_web_cache,
     ):
         _window.expose(handler)
 
