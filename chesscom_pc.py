@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.2.7"
+VERSION = "2.2.8"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -1545,7 +1545,7 @@ CLIENT_JS = r"""
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
       if (el.dataset.bortContrast || (el.closest && (el.closest('#bort-client-root') ||
-          el.closest('wc-chess-board, chess-board, #board')))) { continue; }
+          el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')))) { continue; }
       if (!/^(SPAN|DIV|A|B|STRONG|SMALL|P|TD)$/.test(el.tagName) || el.children.length > 2) { continue; }
       var fg = parseColor(getComputedStyle(el).color);
       if (!fg || (fg[0] + fg[1] + fg[2]) / 3 < 160) { el.dataset.bortContrast = '1'; continue; }
@@ -1573,7 +1573,7 @@ CLIENT_JS = r"""
       var el = nodes[i];
       if (!/^(DIV|SECTION|ARTICLE|LI|UL|OL|TR|TD|TH|HEADER|ASIDE|NAV|BUTTON|SPAN|P|H[1-4])$/.test(el.tagName)) { continue; }
       if (el.dataset.bortRepaint || (el.closest && (el.closest('#bort-client-root') ||
-          el.closest('wc-chess-board, chess-board, #board')))) { continue; }
+          el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')))) { continue; }
       var match = getComputedStyle(el).backgroundColor.match(
         /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
       if (!match) { continue; }

@@ -82,7 +82,7 @@
     var nodes = document.querySelectorAll('div, section, article, li, ul, ol, tr, td, th, header, aside, nav, button, span, p');
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      if (el.dataset.bortRepaint || el.closest('wc-chess-board, chess-board, #board')) { continue; }
+      if (el.dataset.bortRepaint || el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')) { continue; }
       var match = getComputedStyle(el).backgroundColor.match(
         /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
       if (!match) { continue; }
