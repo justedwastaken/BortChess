@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.6"
+VERSION = "2.4.7"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -43,41 +43,7 @@ INSTALL_DIR_NAME = "ChessCom"
 
 # Bort surface overrides: chess.com's grey page/panels -> Bort navy. Injected as
 # early as possible (document created) so there is no flash of the grey theme.
-BORT_SURFACE_CSS = "\n".join((
-    ":root, body {",
-    "  --theme-background-color: #090817 !important;",
-    "  --color-bg-surface: #0d0b1e !important;",
-    "  --color-bg-panel: rgba(23, 20, 47, .75) !important;",
-    "  --color-bg-hover: rgba(148, 95, 255, .14) !important;",
-    "  --color-surface-hover: rgba(148, 95, 255, .14) !important;",
-    "  --color-bg-active: rgba(148, 95, 255, .2) !important;",
-    "  --nav-hover: #1b2948 !important;",
-    "}",
-    "html, body { background-color: #090817 !important; background-image: none !important; }",
-    # Selection and focus rings otherwise stay browser-white on the dark theme.
-    "::selection { background: rgba(167, 139, 250, .45) !important; color: #fff !important; }",
-    ":focus-visible { outline-color: #a78bfa !important; }",
-    "input, select, textarea, option { color-scheme: dark; }",
-    ".game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }",
-    # Menu/dropdown hovers otherwise keep chess.com's brown-grey.
-    "[role='menu'] [role='menuitem']:hover, [role='menu'] a:hover, [role='menu'] button:hover,",
-    "[class*='dropdown'] a:hover, [class*='dropdown'] button:hover,",
-    "[class*='menu'] [class*='item']:hover, [class*='nav'] [class*='link']:hover {",
-    "  background-color: rgba(148, 95, 255, .16) !important;",
-    "}",
-    # Player name / rating chips: chess.com renders them light-on-light.
-    "[class*='user-username'], [class*='user-rating'], [class*='user-block'] {",
-    "  background-color: #090817 !important; color: #f7f4ff !important;",
-    "}",
-    "[class*='cc-bg-secondary'], [class*='cc-bg-primary'] { background-color: #17142f !important; }",
-    "[class*='cc-switch-button'] { background-color: #2a2446 !important; }",
-    # Clocks and move timers: white text everywhere, on a Bort chip.
-    "[class*='clock'], [class*='clock'] *, [class*='move-time'], [class*='move-time'] * {",
-    "  color: #ffffff !important;",
-    "}",
-    "[class*='clock'], [class*='move-time'], [class*='time-monospace'] { background-color: #17142f !important; }",
-    "[class*='time-monospace'], [class*='time-monospace'] * { color: #ffffff !important; }",
-))
+BORT_SURFACE_CSS = ':root, body {\n  --theme-background-color: #090817 !important;\n  --color-bg-surface: #0d0b1e !important;\n  --color-bg-panel: rgba(23, 20, 47, .75) !important;\n}\nbody { background-color: #090817 !important; }\n.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }'
 
 
 def resource(name):
@@ -905,6 +871,79 @@ CLIENT_JS = r"""
   }
   window.__bortApplyColors = applyColors;
 
+  // ---- Theming ported verbatim from the verified extension --------------
+var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|green|red|yellow|blue|orange|teal|gold|puzzle-to-move|result-win|confirm-draw)/i;
+  var CHROME_MAP = {
+    '--background': '#090817', '--card': '#17142f', '--accent': '#873ee0',
+    '--border': 'rgba(159,117,255,.28)', '--input': '#0b1121',
+    '--foreground': '#f7f4ff', '--muted': '#9b96b3'
+  };
+
+  function remapThemeVariables() {
+    if (document.getElementById('bort-var-theme')) { return; }
+    var computed = getComputedStyle(document.documentElement);
+    var rules = [];
+    for (var i = 0; i < computed.length; i++) {
+      var name = computed[i];
+      if (name.indexOf('--') !== 0 || SKIP_VARS.test(name)) { continue; }
+      var color = parseColor(computed.getPropertyValue(name).trim());
+      if (!color) { continue; }
+      var tone = bortTone(name, color);
+      if (tone) { rules.push(name + ': ' + tone + ' !important;'); }
+    }
+    if (!rules.length) { return; }
+    var el = document.createElement('style');
+    el.id = 'bort-var-theme';
+    el.textContent = ':root, body { ' + rules.join(' ') + ' }';
+    (document.head || document.documentElement).appendChild(el);
+  }
+
+  function paintNeutralSurfaces() {
+    var nodes = document.querySelectorAll('div, section, article, li, ul, ol, tr, td, th, header, aside, nav, button, span, p');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.dataset.bortRepaint || el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')) { continue; }
+      var match = getComputedStyle(el).backgroundColor.match(
+        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      if (!match) { continue; }
+      var r = +match[1], g = +match[2], b = +match[3];
+      var alpha = match[4] === undefined ? 1 : +match[4];
+      if (alpha < 0.35 || Math.max(r, g, b) - Math.min(r, g, b) > 26) { continue; }
+      var rect = el.getBoundingClientRect();
+      if (rect.width * rect.height < 1200) { continue; }
+      var lum = (r + g + b) / 3;
+      el.style.setProperty('background-color', lum < 55 ? '#090817' : (lum < 120 ? '#17142f' : '#241a4a'), 'important');
+      el.style.setProperty('color', '#f7f4ff', 'important');
+      el.dataset.bortRepaint = '1';
+    }
+  }
+
+  function fixContrast() {
+    var nodes = document.querySelectorAll('span, div, a, b, strong, small, p, td');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')) { continue; }
+      if (!/^(SPAN|DIV|A|B|STRONG|SMALL|P|TD)$/.test(el.tagName) || el.children.length > 2) { continue; }
+      var fg = parseColor(getComputedStyle(el).color);
+      if (!fg || (fg[0] + fg[1] + fg[2]) / 3 < 160) { continue; }
+      var bg = null;
+      var parent = el;
+      for (var depth = 0; parent && depth < 8 && !bg; depth++, parent = parent.parentElement) {
+        var match = getComputedStyle(parent).backgroundColor.match(
+          /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (match && (match[4] === undefined || +match[4] > 0.5)) { bg = [+match[1], +match[2], +match[3]]; }
+      }
+      if (!bg) { bg = [9, 8, 23]; }
+      if ((bg[0] + bg[1] + bg[2]) / 3 > 150) {
+        el.style.setProperty('background-color', '#17142f', 'important');
+        el.style.setProperty('color', '#f7f4ff', 'important');
+      }
+    }
+  }
+  var USER_CSS = ":is([class*='user-username'], [class*='user-rating'], [class*='user-block']) { background-color: #241a4a !important; color: #f7f4ff !important; }" +
+    " [class*='clock'], [class*='clock'] *, [class*='time-monospace'], [class*='time-monospace'] * { color: #ffffff !important; }" +
+    " [class*='evaluation-bar'] [class*='score'], .board-layout-evaluation { color: #f7f4ff !important; }";
+
   if (window.__bortClientUI) { return; }
   window.__bortClientUI = true;
   window.__bortApplyBoardTheme = applyBoardTheme;
@@ -1098,6 +1137,15 @@ CLIENT_JS = r"""
   var sEvalLight = root.getElementById('set-eval-light');
   var sEvalDark = root.getElementById('set-eval-dark');
   var sEvalVisible = root.getElementById('set-eval-visible');
+
+  var COLOR_DEFAULTS = { primary: '#a65cff', secondary: '#4769ff', light: '#f0f0f0', dark: '#403d39' };
+  function colorsChanged() {
+    if (!sPrimary) { return false; }
+    return sPrimary.value !== COLOR_DEFAULTS.primary ||
+           sSecondary.value !== COLOR_DEFAULTS.secondary ||
+           sEvalLight.value !== COLOR_DEFAULTS.light ||
+           sEvalDark.value !== COLOR_DEFAULTS.dark || !sEvalVisible.checked;
+  }
 
   function pushColors() {
     if (!sPrimary) { return; }
@@ -1927,14 +1975,19 @@ CLIENT_JS = r"""
     if (adblockOn && !document.getElementById('bort-adblock-css')) { applyAdblock(true); }
     applySurfaces();
     if (adblockOn) { hideUpsells(); }
-    hideEmptyBoxes();
     remapThemeVariables();
-    paintLightSurfaces();
+    paintNeutralSurfaces();
     fixContrast();
+    if (!document.getElementById('bort-users')) {
+      var usersStyle = document.createElement('style');
+      usersStyle.id = 'bort-users';
+      usersStyle.textContent = USER_CSS;
+      (document.head || document.documentElement).appendChild(usersStyle);
+    }
     watchBoardSounds();
     if (boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
-    if (!document.getElementById('bort-colors')) { pushColors(); }
+    if (!document.getElementById('bort-colors') && colorsChanged()) { pushColors(); }
     applyBrand();
   }, 3000);
 })();
