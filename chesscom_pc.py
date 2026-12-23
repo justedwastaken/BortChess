@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.13"
+VERSION = "2.4.14"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -2238,7 +2238,15 @@ WINTR_AD_CSS = (
     "ins.adsbygoogle,.adsbygoogle,[data-ad-client],[data-ad-slot],"
     "iframe[id^='google_ads_iframe'],iframe[name^='google_ads_iframe'],"
     "iframe[src*='doubleclick.net'],iframe[src*='googlesyndication.com'],"
-    "#google_ads_top_frame,#fc-consent-root,.fc-consent-root{display:none !important;}"
+    "#google_ads_top_frame,#fc-consent-root,.fc-consent-root,"
+    # Site chrome removed from the analysis page: promo banner, nav links,
+    # sign-in/support/settings row, slide-out drawer and footer. The
+    # WintrChess logo row stays visible.
+    ".JMKBb5kL0Iiev9_wV19q,"
+    ".C8zmdaFHPzhFyKfFwN3K .wpbIaHUu2DHjkXuqJMJB,"
+    ".C8zmdaFHPzhFyKfFwN3K .m01YOQ1soQ0kHMmzEntw,"
+    ".C8zmdaFHPzhFyKfFwN3K > .SU6X3X9xWGWTHbT0iwYs:nth-child(2),"
+    "footer.DN93ILK3MrekfPh0mMbl{display:none !important;}"
 )
 
 # Fills WintrChess's PGN box and starts the review. %PGN% is replaced with a JSON string.
