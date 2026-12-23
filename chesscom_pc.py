@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess.com"
-VERSION = "2.2.4"
+VERSION = "2.2.5"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -924,11 +924,11 @@ CLIENT_JS = r"""
       'display:flex;align-items:center;justify-content:center;transition:transform .15s,box-shadow .15s;' +
       'font-family:"Segoe UI Symbol","Segoe UI",sans-serif}' +
     '#fab:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 10px 30px rgba(143,78,255,.55),inset 0 1px rgba(255,255,255,.2)}' +
-    '#panel{position:absolute;right:0;bottom:56px;width:312px;max-height:calc(100vh - 120px);overflow:auto;' +
+    '#panel{position:absolute;right:0;bottom:56px;width:375px;max-height:calc(100vh - 140px);overflow:auto;' +
       'background:linear-gradient(145deg,rgba(27,23,55,.97),rgba(16,15,36,.98));color:#f7f4ff;' +
       'border:1px solid rgba(159,119,255,.19);border-radius:14px;' +
-      'box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 40px rgba(119,57,218,.14);padding:14px;' +
-      'font-family:"Segoe UI",system-ui,sans-serif;font-size:13px}' +
+      'box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 40px rgba(119,57,218,.14);padding:17px;' +
+      'font-family:"Segoe UI",system-ui,sans-serif;font-size:15px}' +
     '[hidden]{display:none!important}' +
     '.head{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(159,119,255,.19);margin-bottom:4px}' +
     '.logo{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;' +
@@ -936,22 +936,22 @@ CLIENT_JS = r"""
       'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);' +
       'border:1px solid rgba(159,119,255,.35);box-shadow:0 0 16px rgba(124,157,255,.25)}' +
     '.logo span{background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}' +
-    '.t1{font-weight:700;font-size:14px;line-height:1.15}' +
-    '.t2{font-size:11px;color:#9b96b3}' +
+    '.t1{font-weight:700;font-size:16px;line-height:1.15}' +
+    '.t2{font-size:13px;color:#9b96b3}' +
     '#close{margin-left:auto;background:transparent;border:0;color:#9b96b3;font-size:20px;cursor:pointer;line-height:1;padding:0 2px}' +
     '#close:hover{color:#fff}' +
-    '.section{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#b58aff;margin:13px 0 2px;font-weight:700}' +
-    '.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0}' +
-    '.row b{display:block;font-size:12.5px;font-weight:600}' +
-    '.row small{display:block;font-size:11px;color:#9b96b3;margin-top:1px}' +
-    '.switch{appearance:none;-webkit-appearance:none;width:38px;height:21px;border-radius:99px;background:#2a2446;' +
+    '.section{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#b58aff;margin:16px 0 3px;font-weight:700}' +
+    '.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}' +
+    '.row b{display:block;font-size:14.5px;font-weight:600}' +
+    '.row small{display:block;font-size:13px;color:#9b96b3;margin-top:1px}' +
+    '.switch{appearance:none;-webkit-appearance:none;width:45px;height:25px;border-radius:99px;background:#2a2446;' +
       'position:relative;cursor:pointer;transition:background .15s;flex:none;border:0;outline:0}' +
-    '.switch::after{content:"";position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;' +
+    '.switch::after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;' +
       'background:#fff;transition:left .15s}' +
     '.switch:checked{background:linear-gradient(100deg,#8b5cf6,#6366f1)}' +
-    '.switch:checked::after{left:19px}' +
+    '.switch:checked::after{left:22px}' +
     'input[type=range]{width:112px;accent-color:#a78bfa}' +
-    '.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:4px 0;max-height:180px;overflow:auto}' +
+    '.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:4px 0;max-height:216px;overflow:auto}' +
     '.tile{padding:0;border:2px solid transparent;border-radius:8px;background:#0b1121;cursor:pointer;overflow:hidden;' +
       'aspect-ratio:1;display:grid;place-items:center;font-size:17px;color:#9b96b3;font-family:"Segoe UI Symbol",sans-serif}' +
     '.tile img{width:100%;height:100%;object-fit:cover;display:block}' +
@@ -959,11 +959,11 @@ CLIENT_JS = r"""
     '.tile.selected{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}' +
     '.buttons{display:flex;gap:8px;padding:5px 0}' +
     '.buttons button{flex:1;background:rgba(255,255,255,.025);color:#f7f4ff;border:1px solid rgba(159,119,255,.19);border-radius:8px;' +
-      'padding:8px 6px;font-size:11.5px;cursor:pointer;font-family:inherit;transition:background .15s,border-color .15s}' +
+      'padding:10px 7px;font-size:13px;cursor:pointer;font-family:inherit;transition:background .15s,border-color .15s}' +
     '.buttons button:hover{background:rgba(148,95,255,.12);border-color:rgba(170,126,255,.4)}' +
     '.buttons .danger:hover{background:rgba(255,91,123,.14);border-color:rgba(255,91,123,.45)}' +
-    '.hint{font-size:10.5px;color:#8f89a7;margin-top:12px;line-height:1.5}' +
-    '.foot{font-size:10px;color:#77718e;margin-top:10px;border-top:1px solid rgba(159,119,255,.19);padding-top:8px}' +
+    '.hint{font-size:12.5px;color:#8f89a7;margin-top:12px;line-height:1.5}' +
+    '.foot{font-size:12px;color:#77718e;margin-top:10px;border-top:1px solid rgba(159,119,255,.19);padding-top:8px}' +
     '</style>' +
     '<button id="fab" title="Bort Chess client settings (Ctrl+,)">\u265e</button>' +
     '<div id="panel" hidden>' +

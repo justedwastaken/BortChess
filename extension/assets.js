@@ -6,7 +6,7 @@ window.BORT_BOARDS = [
   },
   {
     "value": "8_bit.webp",
-    "label": "8 Bit"
+    "label": "8-Bit"
   },
   {
     "value": "alien.webp",
@@ -23,6 +23,10 @@ window.BORT_BOARDS = [
   {
     "value": "band_class.webp",
     "label": "Band Class"
+  },
+  {
+    "value": "ohdxn.webp",
+    "label": "Band Class (2)"
   },
   {
     "value": "baseball.webp",
@@ -53,7 +57,7 @@ window.BORT_BOARDS = [
     "label": "Blitzchamps Maryland"
   },
   {
-    "value": "blue.webp",
+    "value": "4fs27.webp",
     "label": "Blue"
   },
   {
@@ -91,6 +95,10 @@ window.BORT_BOARDS = [
   {
     "value": "chess_the_musical.webp",
     "label": "Chess The Musical"
+  },
+  {
+    "value": "my2xa.webp",
+    "label": "Chess The Musical (2)"
   },
   {
     "value": "chessboart.webp",
@@ -293,8 +301,8 @@ window.BORT_BOARDS = [
     "label": "Cs Watercolor 2"
   },
   {
-    "value": "dark_wood.webp",
-    "label": "Dark Wood"
+    "value": "blue.webp",
+    "label": "Dark Blue"
   },
   {
     "value": "dash.webp",
@@ -331,6 +339,14 @@ window.BORT_BOARDS = [
   {
     "value": "esports_world_cup_2026.webp",
     "label": "Esports World Cup 2026"
+  },
+  {
+    "value": "z4m3d.webp",
+    "label": "Event - Esports World Cup 2026"
+  },
+  {
+    "value": "bju81.webp",
+    "label": "Event - Naroditsky Memorial"
   },
   {
     "value": "fide_candidates_2024.webp",
@@ -383,6 +399,10 @@ window.BORT_BOARDS = [
   {
     "value": "green.webp",
     "label": "Green"
+  },
+  {
+    "value": "9rdwe.webp",
+    "label": "Green (2)"
   },
   {
     "value": "halloween.webp",
@@ -645,6 +665,10 @@ window.BORT_BOARDS = [
     "label": "Newpaper"
   },
   {
+    "value": "newspaper.webp",
+    "label": "Newspaper"
+  },
+  {
     "value": "odyssey.webp",
     "label": "Odyssey"
   },
@@ -661,12 +685,20 @@ window.BORT_BOARDS = [
     "label": "Overlay"
   },
   {
+    "value": "translucent.webp",
+    "label": "Overlay (2)"
+  },
+  {
     "value": "parchment.webp",
     "label": "Parchment"
   },
   {
     "value": "pink.webp",
     "label": "Pink"
+  },
+  {
+    "value": "g715q.webp",
+    "label": "Pink (2)"
   },
   {
     "value": "pirate.webp",
@@ -729,6 +761,10 @@ window.BORT_BOARDS = [
     "label": "Sky And Sea"
   },
   {
+    "value": "6m5lc.webp",
+    "label": "Sky and Sea (2)"
+  },
+  {
     "value": "stone.webp",
     "label": "Stone"
   },
@@ -757,10 +793,6 @@ window.BORT_BOARDS = [
     "label": "Tournament"
   },
   {
-    "value": "translucent.webp",
-    "label": "Translucent"
-  },
-  {
     "value": "travel.webp",
     "label": "Travel"
   },
@@ -787,28 +819,28 @@ window.BORT_BOARDS = [
   {
     "value": "womens_speed_chess_championship.webp",
     "label": "Womens Speed Chess Championship"
+  },
+  {
+    "value": "dark_wood.webp",
+    "label": "Wood"
   }
 ];
 window.BORT_PIECES = [
   {
     "value": "3d_chesskid",
-    "label": "3D Chesskid"
+    "label": "3D - ChessKid"
   },
   {
     "value": "3d_plastic",
-    "label": "3D Plastic"
+    "label": "3D - Plastic"
   },
   {
     "value": "3d_staunton",
-    "label": "3D Staunton"
-  },
-  {
-    "value": "3d_wood",
-    "label": "3D Wood"
+    "label": "3D - Staunton"
   },
   {
     "value": "8_bit",
-    "label": "8 Bit"
+    "label": "8-Bit"
   },
   {
     "value": "alien",
@@ -837,6 +869,10 @@ window.BORT_PIECES = [
   {
     "value": "band_class",
     "label": "Band Class"
+  },
+  {
+    "value": "ca09k",
+    "label": "Band Class (2)"
   },
   {
     "value": "baseball",
@@ -1519,8 +1555,16 @@ window.BORT_PIECES = [
     "label": "Neo"
   },
   {
+    "value": "ejgfv",
+    "label": "Neo (2)"
+  },
+  {
     "value": "neo_angle",
     "label": "Neo Angle"
+  },
+  {
+    "value": "8qetl",
+    "label": "Neo Angle (2)"
   },
   {
     "value": "neo_new",
@@ -1528,7 +1572,7 @@ window.BORT_PIECES = [
   },
   {
     "value": "neo_wood",
-    "label": "Neo Wood"
+    "label": "Neo-Wood"
   },
   {
     "value": "neon",
@@ -1609,6 +1653,10 @@ window.BORT_PIECES = [
   {
     "value": "qootee",
     "label": "Qootee"
+  },
+  {
+    "value": "3d_wood",
+    "label": "Real 3D"
   },
   {
     "value": "roman_empire",
