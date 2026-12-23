@@ -136,7 +136,9 @@
     var nodes = document.querySelectorAll('a, button');
     for (var i = 0; i < nodes.length; i++) {
       var text = (nodes[i].textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (text === 'remove ads' || text === 'go ad-free') { nodes[i].style.display = 'none'; }
+      if (text === 'remove ads' || text === 'go ad-free' || text === 'upgrade' ||
+          text === 'premium' || text === 'go premium' ||
+          /\/premium/.test(nodes[i].getAttribute('href') || '')) { nodes[i].style.display = 'none'; }
     }
   }
 

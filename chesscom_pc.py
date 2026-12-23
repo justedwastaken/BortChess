@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.8"
+VERSION = "2.4.9"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -663,7 +663,9 @@ CLIENT_JS = r"""
       var el = nodes[i];
       if (el.dataset.bortHidden) { continue; }
       var text = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      if (text === 'remove ads' || text === 'remove ads.' || text === 'go ad-free') {
+      var premiumLink = /\/premium/.test(el.getAttribute('href') || '');
+      if (text === 'remove ads' || text === 'remove ads.' || text === 'go ad-free' ||
+          text === 'upgrade' || text === 'premium' || text === 'go premium' || premiumLink) {
         el.style.display = 'none';
         el.dataset.bortHidden = '1';
       }
