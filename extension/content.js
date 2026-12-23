@@ -12,8 +12,9 @@
     '.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }'
   ].join('\n');
 
-  var USER_CSS = ":is([class*='cc-user-username'], [class*='cc-user-rating']) { background-color: #241a4a !important; color: #f7f4ff !important; }" +
-    " [class*='clock'], [class*='clock'] * { color: #ffffff !important; }";
+  var USER_CSS = ":is([class*='user-username'], [class*='user-rating'], [class*='user-block']) { background-color: #241a4a !important; color: #f7f4ff !important; }" +
+    " [class*='clock'], [class*='clock'] *, [class*='time-monospace'], [class*='time-monospace'] * { color: #ffffff !important; }" +
+    " [class*='evaluation-bar'] [class*='score'], .board-layout-evaluation { color: #f7f4ff !important; }";
 
   var AD_CSS = [
     '#leaderboard-atf-ad,#medium-rectangle-atf-ad,#medium-rectangle-btf-ad,',

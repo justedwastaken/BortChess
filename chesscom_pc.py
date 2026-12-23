@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.3.3"
+VERSION = "2.3.4"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -65,7 +65,7 @@ BORT_SURFACE_CSS = "\n".join((
     "  background-color: rgba(148, 95, 255, .16) !important;",
     "}",
     # Player name / rating chips: chess.com renders them light-on-light.
-    "[class*='cc-user-username'], [class*='cc-user-rating'], [class*='cc-user-block'] {",
+    "[class*='user-username'], [class*='user-rating'], [class*='user-block'] {",
     "  background-color: #241a4a !important; color: #f7f4ff !important;",
     "}",
     "[class*='cc-bg-secondary'], [class*='cc-bg-primary'] { background-color: #17142f !important; }",
@@ -74,7 +74,8 @@ BORT_SURFACE_CSS = "\n".join((
     "[class*='clock'], [class*='clock'] *, [class*='move-time'], [class*='move-time'] * {",
     "  color: #ffffff !important;",
     "}",
-    "[class*='clock'], [class*='move-time'] { background-color: #17142f !important; }",
+    "[class*='clock'], [class*='move-time'], [class*='time-monospace'] { background-color: #17142f !important; }",
+    "[class*='time-monospace'], [class*='time-monospace'] * { color: #ffffff !important; }",
 ))
 
 
@@ -873,7 +874,8 @@ CLIENT_JS = r"""
       '}',
       'a:not([class]) { color: ' + secondary + ' !important; }',
       '[class*="evaluation"] [class*="white"], .evaluation-bar-white { background-color: ' + evalLight + ' !important; }',
-      '[class*="evaluation"] [class*="black"], .evaluation-bar-black { background-color: ' + evalDark + ' !important; }'
+      '[class*="evaluation"] [class*="black"], .evaluation-bar-black { background-color: ' + evalDark + ' !important; }',
+      '[class*="evaluation-bar"] [class*="score"], .board-layout-evaluation { color: #f7f4ff !important; }'
     ];
     if (colors.evalVisible === false) {
       css.push('[class*="evaluation-bar"], [class*="evaluationbar"] { display: none !important; }');
@@ -1566,11 +1568,11 @@ CLIENT_JS = r"""
     var nodes = allElements();
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      if (el.dataset.bortContrast || (el.closest && (el.closest('#bort-client-root') ||
-          el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')))) { continue; }
+      if (el.closest && (el.closest('#bort-client-root') ||
+          el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]'))) { continue; }
       if (!/^(SPAN|DIV|A|B|STRONG|SMALL|P|TD)$/.test(el.tagName) || el.children.length > 2) { continue; }
       var fg = parseColor(getComputedStyle(el).color);
-      if (!fg || (fg[0] + fg[1] + fg[2]) / 3 < 160) { el.dataset.bortContrast = '1'; continue; }
+      if (!fg || (fg[0] + fg[1] + fg[2]) / 3 < 160) { continue; }
       var bg = null;
       var parent = el;
       for (var depth = 0; parent && depth < 8 && !bg; depth++, parent = parent.parentElement) {
@@ -1578,11 +1580,14 @@ CLIENT_JS = r"""
           /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
         if (match && (match[4] === undefined || +match[4] > 0.5)) { bg = [+match[1], +match[2], +match[3]]; }
       }
+      var gradient = /gradient/.test(getComputedStyle(el).backgroundImage || '');
+      if (!bg && gradient) { bg = [240, 240, 240]; }
       if (!bg) { bg = [9, 8, 23]; }
       if ((bg[0] + bg[1] + bg[2]) / 3 > 150) {
-        el.style.setProperty('color', '#17142f', 'important');
+        el.style.setProperty('background-color', '#17142f', 'important');
+        if (gradient) { el.style.setProperty('background-image', 'none', 'important'); }
+        el.style.setProperty('color', '#f7f4ff', 'important');
       }
-      el.dataset.bortContrast = '1';
     }
   }
 
