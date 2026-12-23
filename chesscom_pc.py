@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.2"
+VERSION = "2.4.3"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -1553,6 +1553,21 @@ CLIENT_JS = r"""
 
   // Any neutral (grey/brown/white) surface gets a Bort tone, and light text, so
   // nothing behind text can stay chess.com-coloured or unreadable.
+  // closest() that also walks out of shadow roots (closest() alone stops at
+  // the shadow boundary, so elements inside a component were never excluded).
+  function composedClosest(el, selector) {
+    var node = el;
+    while (node) {
+      if (node.closest) {
+        var hit = node.closest(selector);
+        if (hit) { return hit; }
+      }
+      var root = node.getRootNode ? node.getRootNode() : null;
+      node = root && root.host ? root.host : null;
+    }
+    return null;
+  }
+
   // Every element, including the ones inside chess.com's Web Components
   // (player rows live in open shadow roots, invisible to document.querySelector).
   function allElements() {
@@ -1576,8 +1591,8 @@ CLIENT_JS = r"""
     var nodes = allElements();
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      if (el.closest && (el.closest('#bort-client-root') ||
-          el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]'))) { continue; }
+      if (composedClosest(el, '#bort-client-root') ||
+          composedClosest(el, 'wc-chess-board, chess-board, #board, [class*="eval"]')) { continue; }
       if (!/^(SPAN|DIV|A|B|STRONG|SMALL|P|TD)$/.test(el.tagName) || el.children.length > 2) { continue; }
       var fg = parseColor(getComputedStyle(el).color);
       if (!fg || (fg[0] + fg[1] + fg[2]) / 3 < 160) { continue; }
@@ -1607,8 +1622,8 @@ CLIENT_JS = r"""
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
       if (!/^(DIV|SECTION|ARTICLE|LI|UL|OL|TR|TD|TH|HEADER|ASIDE|NAV|BUTTON|SPAN|P|H[1-4])$/.test(el.tagName)) { continue; }
-      if (el.dataset.bortRepaint || (el.closest && (el.closest('#bort-client-root') ||
-          el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')))) { continue; }
+      if (el.dataset.bortRepaint || composedClosest(el, '#bort-client-root') ||
+          composedClosest(el, 'wc-chess-board, chess-board, #board, [class*="eval"]')) { continue; }
       var match = getComputedStyle(el).backgroundColor.match(
         /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
       if (!match) { continue; }
