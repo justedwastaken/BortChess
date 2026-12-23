@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.9"
+VERSION = "2.4.10"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -109,6 +109,7 @@ DEFAULT_SETTINGS = {
     "board_theme": "Default",
     "piece_theme": "Default",
     "keep_awake": False,
+    "mic_device": "",
     "primary_color": "#a65cff",
     "secondary_color": "#4769ff",
     "eval_light": "#f0f0f0",
@@ -1096,6 +1097,11 @@ CLIENT_JS = r"""
       '<div class="row buttons"><button id="btn-last">Re-analyze last</button></div>' +
       '<div class="row buttons"><button id="btn-copy-pgn">Copy last PGN</button></div>' +
       '<div class="row"><small id="update-label" style="color:#9b96b3;font-size:11px"></small></div>' +
+      '<div class="section">Voice</div>' +
+      '<div class="row"><span><b>Microphone</b><small>Used for voice moves</small></span></div>' +
+      '<div class="row"><select id="set-mic" style="width:100%;background:#0b1121;color:#f7f4ff;' +
+        'border:1px solid rgba(159,119,255,.19);border-radius:8px;padding:7px 8px;font-family:inherit;font-size:12px">' +
+        '<option value="">System default</option></select></div>' +
       '<div class="section">Sounds</div>' +
       '<label class="row"><span><b>Custom sounds</b><small>Move, capture and check</small></span>' +
         '<input type="checkbox" class="switch" id="set-custom-sounds"></label>' +
@@ -1244,6 +1250,58 @@ CLIENT_JS = r"""
       pushColors();
     });
   }
+
+  // ---- Microphone picker (voice moves) --------------------------------------
+  var micDevice = '';
+  var micSelect = root.getElementById('set-mic');
+
+  function fillMics() {
+    if (!micSelect || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { return; }
+    navigator.mediaDevices.enumerateDevices().then(function (devices) {
+      var mics = devices.filter(function (device) { return device.kind === 'audioinput'; });
+      micSelect.innerHTML = '';
+      var systemDefault = document.createElement('option');
+      systemDefault.value = '';
+      systemDefault.textContent = 'System default';
+      micSelect.appendChild(systemDefault);
+      mics.forEach(function (device, index) {
+        var option = document.createElement('option');
+        option.value = device.deviceId;
+        option.textContent = device.label || ('Microphone ' + (index + 1));
+        micSelect.appendChild(option);
+      });
+      micSelect.value = micDevice;
+    }).catch(function () {});
+  }
+
+  if (micSelect) {
+    api('chess_get_settings').then(function (s) {
+      if (s && s.mic_device !== undefined) { micDevice = s.mic_device; }
+      fillMics();
+    });
+    micSelect.addEventListener('change', function () {
+      micDevice = micSelect.value;
+      api('chess_set_setting', ['mic_device', micDevice]);
+    });
+  }
+
+  // Force the chosen microphone for anything the page requests.
+  try {
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices.__bortMic) {
+      var originalGum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = function (constraints) {
+        if (micDevice && constraints && constraints.audio) {
+          try {
+            constraints = JSON.parse(JSON.stringify(constraints));
+            if (typeof constraints.audio === 'boolean') { constraints.audio = {}; }
+            constraints.audio.deviceId = { exact: micDevice };
+          } catch (e) {}
+        }
+        return originalGum(constraints);
+      };
+      navigator.mediaDevices.__bortMic = true;
+    }
+  } catch (e) {}
 
   var soundUrls = {};
   var soundEnabled = false;
@@ -1809,6 +1867,7 @@ def chess_get_settings():
         "board_theme": str(_settings.get("board_theme") or DEFAULT_SETTINGS["board_theme"]),
         "piece_theme": str(_settings.get("piece_theme") or DEFAULT_SETTINGS["piece_theme"]),
         "keep_awake": bool(_settings.get("keep_awake", False)),
+        "mic_device": str(_settings.get("mic_device") or ""),
         "primary_color": str(_settings.get("primary_color") or "#a65cff"),
         "secondary_color": str(_settings.get("secondary_color") or "#4769ff"),
         "eval_light": str(_settings.get("eval_light") or "#f0f0f0"),
@@ -2404,6 +2463,8 @@ def chess_set_setting(key, value):
         _settings["custom_css"] = str(value or "")[:8000]
     elif key == "custom_sounds":
         _settings["custom_sounds"] = bool(value)
+    elif key == "mic_device":
+        _settings["mic_device"] = str(value or "")[:200]
     elif key == "sound_set":
         name = value if isinstance(value, str) else ""
         if name not in SOUND_SET_NAMES:
