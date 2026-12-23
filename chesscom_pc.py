@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.0"
+VERSION = "2.4.1"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -67,7 +67,7 @@ BORT_SURFACE_CSS = "\n".join((
     "}",
     # Player name / rating chips: chess.com renders them light-on-light.
     "[class*='user-username'], [class*='user-rating'], [class*='user-block'] {",
-    "  background-color: #241a4a !important; color: #f7f4ff !important;",
+    "  background-color: #090817 !important; color: #f7f4ff !important;",
     "}",
     "[class*='cc-bg-secondary'], [class*='cc-bg-primary'] { background-color: #17142f !important; }",
     "[class*='cc-switch-button'] { background-color: #2a2446 !important; }",
