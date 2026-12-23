@@ -541,15 +541,116 @@ CLIENT_JS = r"""
       el.parentNode.removeChild(el);
     }
   }
-  // ---- Bort surfaces: chess.com greys -> Bort navy -------------------------
+  // ---- Bort theming: ported verbatim from the verified extension ----------
   var SURFACE_CSS = %SURFACE_CSS%;
+  var USER_CSS = ":is([class*='user-username'], [class*='user-rating'], [class*='user-block']) { background-color: #241a4a !important; color: #f7f4ff !important; }" +
+    " [class*='clock'], [class*='clock'] *, [class*='time-monospace'], [class*='time-monospace'] * { color: #ffffff !important; }" +
+    " [class*='evaluation-bar'] [class*='score'], .board-layout-evaluation { color: #f7f4ff !important; }";
 
-  function applySurfaces() {
-    if (document.getElementById('bort-surfaces')) { return; }
+  function injectStyle(id, css) {
+    if (document.getElementById(id)) { return; }
+    var style = document.createElement('style');
+    style.id = id;
+    style.textContent = css;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function applySurfaces() { injectStyle('bort-surfaces', SURFACE_CSS); }
+
+  // Remap chess.com's own theme variables (name-aware) and repaint any neutral
+  // surface that slips through (exactly what extension/content.js does).
+  function parseColor(value) {
+    var hex = value.match(/^#([0-9a-f]{6})$/i);
+    if (hex) { var n = parseInt(hex[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+    var rgb = value.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/);
+    return rgb ? [+rgb[1], +rgb[2], +rgb[3]] : null;
+  }
+
+  function bortTone(name, color) {
+    if (CHROME_MAP[name]) { return CHROME_MAP[name]; }
+    var r = color[0], g = color[1], b = color[2];
+    if (g > r + 12 && g > b + 12) { return '#873ee0'; }  // chess.com green accent
+    if (Math.max(r, g, b) - Math.min(r, g, b) > 30) { return null; }
+    var lum = (r + g + b) / 3;
+    if (/border|line|divider|outline|ring/i.test(name)) { return 'rgba(159,117,255,.28)'; }
+    if (/text|fg|foreground|icon|label|link|title|heading|copy/i.test(name)) {
+      return lum < 110 ? '#9b96b3' : '#f7f4ff';
+    }
+    if (/bg|background|surface|panel|card|input|button|hover|active|row|menu|dropdown|modal|overlay|chip|badge|fill|elevated|tooltip|skeleton/i.test(name)) {
+      if (lum < 55) { return '#090817'; }
+      if (lum < 120) { return '#17142f'; }
+      return '#241a4a';
+    }
+    return null;
+  }
+
+  var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|green|red|yellow|blue|orange|teal|gold|puzzle-to-move|result-win|confirm-draw)/i;
+  var CHROME_MAP = {
+    '--background': '#090817', '--card': '#17142f', '--accent': '#873ee0',
+    '--border': 'rgba(159,117,255,.28)', '--input': '#0b1121',
+    '--foreground': '#f7f4ff', '--muted': '#9b96b3'
+  };
+
+  function remapThemeVariables() {
+    if (document.getElementById('bort-var-theme')) { return; }
+    var computed = getComputedStyle(document.documentElement);
+    var rules = [];
+    for (var i = 0; i < computed.length; i++) {
+      var name = computed[i];
+      if (name.indexOf('--') !== 0 || SKIP_VARS.test(name)) { continue; }
+      var color = parseColor(computed.getPropertyValue(name).trim());
+      if (!color) { continue; }
+      var tone = bortTone(name, color);
+      if (tone) { rules.push(name + ': ' + tone + ' !important;'); }
+    }
+    if (!rules.length) { return; }
     var el = document.createElement('style');
-    el.id = 'bort-surfaces';
-    el.textContent = SURFACE_CSS;
+    el.id = 'bort-var-theme';
+    el.textContent = ':root, body { ' + rules.join(' ') + ' }';
     (document.head || document.documentElement).appendChild(el);
+  }
+
+  function paintNeutralSurfaces() {
+    var nodes = document.querySelectorAll('div, section, article, li, ul, ol, tr, td, th, header, aside, nav, button, span, p');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.dataset.bortRepaint || el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')) { continue; }
+      var match = getComputedStyle(el).backgroundColor.match(
+        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+      if (!match) { continue; }
+      var r = +match[1], g = +match[2], b = +match[3];
+      var alpha = match[4] === undefined ? 1 : +match[4];
+      if (alpha < 0.35 || Math.max(r, g, b) - Math.min(r, g, b) > 26) { continue; }
+      var rect = el.getBoundingClientRect();
+      if (rect.width * rect.height < 1200) { continue; }
+      var lum = (r + g + b) / 3;
+      el.style.setProperty('background-color', lum < 55 ? '#090817' : (lum < 120 ? '#17142f' : '#241a4a'), 'important');
+      el.style.setProperty('color', '#f7f4ff', 'important');
+      el.dataset.bortRepaint = '1';
+    }
+  }
+
+  function fixContrast() {
+    var nodes = document.querySelectorAll('span, div, a, b, strong, small, p, td');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')) { continue; }
+      if (!/^(SPAN|DIV|A|B|STRONG|SMALL|P|TD)$/.test(el.tagName) || el.children.length > 2) { continue; }
+      var fg = parseColor(getComputedStyle(el).color);
+      if (!fg || (fg[0] + fg[1] + fg[2]) / 3 < 160) { continue; }
+      var bg = null;
+      var parent = el;
+      for (var depth = 0; parent && depth < 8 && !bg; depth++, parent = parent.parentElement) {
+        var match = getComputedStyle(parent).backgroundColor.match(
+          /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+        if (match && (match[4] === undefined || +match[4] > 0.5)) { bg = [+match[1], +match[2], +match[3]]; }
+      }
+      if (!bg) { bg = [9, 8, 23]; }
+      if ((bg[0] + bg[1] + bg[2]) / 3 > 150) {
+        el.style.setProperty('background-color', '#17142f', 'important');
+        el.style.setProperty('color', '#f7f4ff', 'important');
+      }
+    }
   }
 
   // Hide ad-removal / upsell buttons now that ads are blocked anyway.
@@ -567,6 +668,7 @@ CLIENT_JS = r"""
   }
 
   applySurfaces();
+  injectStyle('bort-users', USER_CSS);
   hideUpsells();
 
   // Apply a chess.com board texture locally. The board is painted as one
@@ -812,56 +914,38 @@ CLIENT_JS = r"""
   }
 
   // ---- Site accent colours + evaluation bar --------------------------------
-  // Light variant of the Bort surfaces, used when chess.com is in light mode.
-  var LIGHT_SURFACE_CSS = [
-    ':root, body {',
-    '  --theme-background-color: #f7f4ff !important;',
-    '  --color-bg-surface: #ffffff !important;',
-    '  --color-bg-panel: rgba(248, 245, 255, .92) !important;',
-    '  --color-bg-hover: rgba(120, 80, 220, .1) !important;',
-    '  --color-surface-hover: rgba(120, 80, 220, .1) !important;',
-    '  --nav-hover: #ece6ff !important;',
-    '}',
-    'body { background-color: #f7f4ff !important; }',
-    '.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #f1ecff !important; }'
-  ].join('\n');
-
-  function siteIsLight() {
-    var cls = ((document.documentElement.className || '') + ' ' + (document.body.className || '')).toLowerCase();
-    return /\blight(-mode)?\b/.test(cls) && !/\bdark(-mode)?\b/.test(cls);
-  }
-
+  // Defaults are left untouched (the extension's verified theming above owns
+  // them); only explicit colour/visibility customisations add overrides.
   function applyColors(colors) {
     colors = colors || {};
     var primary = colors.primary || '#a65cff';
     var secondary = colors.secondary || '#4769ff';
     var evalLight = colors.evalLight || '#f0f0f0';
     var evalDark = colors.evalDark || '#403d39';
-    var css = [
-      ':root, body {',
-      '  --theme-accent-color: ' + primary + ' !important;',
-      '  --color-accent: ' + primary + ' !important;',
-      '  --color-primary: ' + primary + ' !important;',
-      '  --color-link: ' + secondary + ' !important;',
-      '}',
-      'a:not([class]) { color: ' + secondary + ' !important; }',
-      '[class*="evaluation"] [class*="white"], .evaluation-bar-white { background-color: ' + evalLight + ' !important; }',
-      '[class*="evaluation"] [class*="black"], .evaluation-bar-black { background-color: ' + evalDark + ' !important; }',
-      '[class*="evaluation-bar"] [class*="score"], .board-layout-evaluation { color: #f7f4ff !important; }'
-    ];
+    var css = [];
+    if (primary !== '#a65cff') {
+      css.push(':root, body {',
+        '  --theme-accent-color: ' + primary + ' !important;',
+        '  --color-accent: ' + primary + ' !important;',
+        '  --color-primary: ' + primary + ' !important;',
+        '}');
+    }
+    if (secondary !== '#4769ff') {
+      css.push(':root, body { --color-link: ' + secondary + ' !important; }',
+        'a:not([class]) { color: ' + secondary + ' !important; }');
+    }
+    if (evalLight !== '#f0f0f0' || evalDark !== '#403d39') {
+      css.push('[class*="evaluation"] [class*="white"], .evaluation-bar-white { background-color: ' + evalLight + ' !important; }',
+        '[class*="evaluation"] [class*="black"], .evaluation-bar-black { background-color: ' + evalDark + ' !important; }');
+    }
     if (colors.evalVisible === false) {
       css.push('[class*="evaluation-bar"], [class*="evaluationbar"] { display: none !important; }');
     }
-    var mode = colors.mode || 'auto';
-    var light = false;  // always dark Bort surfaces (the extension-proven path)
-    var surfaces = document.getElementById('bort-surfaces');
-    if (!surfaces) {
-      surfaces = document.createElement('style');
-      surfaces.id = 'bort-surfaces';
-      (document.head || document.documentElement).appendChild(surfaces);
-    }
-    surfaces.textContent = light ? LIGHT_SURFACE_CSS : SURFACE_CSS;
     var el = document.getElementById('bort-colors');
+    if (!css.length) {
+      if (el && el.parentNode) { el.parentNode.removeChild(el); }
+      return;
+    }
     if (!el) {
       el = document.createElement('style');
       el.id = 'bort-colors';
@@ -870,79 +954,6 @@ CLIENT_JS = r"""
     el.textContent = css.join('\n');
   }
   window.__bortApplyColors = applyColors;
-
-  // ---- Theming ported verbatim from the verified extension --------------
-var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|green|red|yellow|blue|orange|teal|gold|puzzle-to-move|result-win|confirm-draw)/i;
-  var CHROME_MAP = {
-    '--background': '#090817', '--card': '#17142f', '--accent': '#873ee0',
-    '--border': 'rgba(159,117,255,.28)', '--input': '#0b1121',
-    '--foreground': '#f7f4ff', '--muted': '#9b96b3'
-  };
-
-  function remapThemeVariables() {
-    if (document.getElementById('bort-var-theme')) { return; }
-    var computed = getComputedStyle(document.documentElement);
-    var rules = [];
-    for (var i = 0; i < computed.length; i++) {
-      var name = computed[i];
-      if (name.indexOf('--') !== 0 || SKIP_VARS.test(name)) { continue; }
-      var color = parseColor(computed.getPropertyValue(name).trim());
-      if (!color) { continue; }
-      var tone = bortTone(name, color);
-      if (tone) { rules.push(name + ': ' + tone + ' !important;'); }
-    }
-    if (!rules.length) { return; }
-    var el = document.createElement('style');
-    el.id = 'bort-var-theme';
-    el.textContent = ':root, body { ' + rules.join(' ') + ' }';
-    (document.head || document.documentElement).appendChild(el);
-  }
-
-  function paintNeutralSurfaces() {
-    var nodes = document.querySelectorAll('div, section, article, li, ul, ol, tr, td, th, header, aside, nav, button, span, p');
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      if (el.dataset.bortRepaint || el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')) { continue; }
-      var match = getComputedStyle(el).backgroundColor.match(
-        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-      if (!match) { continue; }
-      var r = +match[1], g = +match[2], b = +match[3];
-      var alpha = match[4] === undefined ? 1 : +match[4];
-      if (alpha < 0.35 || Math.max(r, g, b) - Math.min(r, g, b) > 26) { continue; }
-      var rect = el.getBoundingClientRect();
-      if (rect.width * rect.height < 1200) { continue; }
-      var lum = (r + g + b) / 3;
-      el.style.setProperty('background-color', lum < 55 ? '#090817' : (lum < 120 ? '#17142f' : '#241a4a'), 'important');
-      el.style.setProperty('color', '#f7f4ff', 'important');
-      el.dataset.bortRepaint = '1';
-    }
-  }
-
-  function fixContrast() {
-    var nodes = document.querySelectorAll('span, div, a, b, strong, small, p, td');
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      if (el.closest('wc-chess-board, chess-board, #board') || el.closest('[class*="eval"]')) { continue; }
-      if (!/^(SPAN|DIV|A|B|STRONG|SMALL|P|TD)$/.test(el.tagName) || el.children.length > 2) { continue; }
-      var fg = parseColor(getComputedStyle(el).color);
-      if (!fg || (fg[0] + fg[1] + fg[2]) / 3 < 160) { continue; }
-      var bg = null;
-      var parent = el;
-      for (var depth = 0; parent && depth < 8 && !bg; depth++, parent = parent.parentElement) {
-        var match = getComputedStyle(parent).backgroundColor.match(
-          /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-        if (match && (match[4] === undefined || +match[4] > 0.5)) { bg = [+match[1], +match[2], +match[3]]; }
-      }
-      if (!bg) { bg = [9, 8, 23]; }
-      if ((bg[0] + bg[1] + bg[2]) / 3 > 150) {
-        el.style.setProperty('background-color', '#17142f', 'important');
-        el.style.setProperty('color', '#f7f4ff', 'important');
-      }
-    }
-  }
-  var USER_CSS = ":is([class*='user-username'], [class*='user-rating'], [class*='user-block']) { background-color: #241a4a !important; color: #f7f4ff !important; }" +
-    " [class*='clock'], [class*='clock'] *, [class*='time-monospace'], [class*='time-monospace'] * { color: #ffffff !important; }" +
-    " [class*='evaluation-bar'] [class*='score'], .board-layout-evaluation { color: #f7f4ff !important; }";
 
   if (window.__bortClientUI) { return; }
   window.__bortClientUI = true;
@@ -1137,6 +1148,11 @@ var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|bran
   var sEvalLight = root.getElementById('set-eval-light');
   var sEvalDark = root.getElementById('set-eval-dark');
   var sEvalVisible = root.getElementById('set-eval-visible');
+  if (sPrimary) {
+    sPrimary.value = '#a65cff'; sSecondary.value = '#4769ff';
+    sEvalLight.value = '#f0f0f0'; sEvalDark.value = '#403d39';
+    sEvalVisible.checked = true;
+  }
 
   var COLOR_DEFAULTS = { primary: '#a65cff', secondary: '#4769ff', light: '#f0f0f0', dark: '#403d39' };
   function colorsChanged() {
@@ -1488,236 +1504,6 @@ var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|bran
     } catch (e) { return false; }
   }
 
-  // Bort navy chrome on the sidebar/toolbar so the themed logo sits in a
-  // matching surface (backgrounds only - nothing structural).
-  function applyBortChrome() {
-    [
-      ['nav#sidebar-main-menu', 'border-right:1px solid rgba(159,119,255,.19)'],
-      ['.base-sidebar', ''],
-      ['header#mobile-toolbar', ''],
-      ['#top-navigation', '']
-    ].forEach(function (entry) {
-      var el = document.querySelector(entry[0]);
-      if (!el || el.dataset.bortThemed) { return; }
-      el.dataset.bortThemed = '1';
-      el.style.setProperty('background', '#0d0b1e', 'important');
-      if (entry[1]) { el.style.cssText += ';' + entry[1]; }
-    });
-  }
-
-  // Repaint chess.com's brown/grey surfaces (page, panels, hover flyouts) to
-  // the Bort palette. Works by colour, so it does not depend on their class
-  // names - which change often and are not documented anywhere.
-  function repaintSurfaces() {
-    var light = document.documentElement.classList.contains('light-mode') ||
-                document.body.classList.contains('light-mode');
-    var nodes = document.querySelectorAll('body, div, ul, ol, li, aside, nav, section, header, footer, form');
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      if (el.dataset.bortPainted || el.closest('#bort-client-root')) { continue; }
-      var match = getComputedStyle(el).backgroundColor.match(
-        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-      if (!match) { continue; }
-      var r = +match[1], g = +match[2], b = +match[3];
-      var alpha = match[4] === undefined ? 1 : +match[4];
-      if (alpha < 0.5) { continue; }
-      var max = Math.max(r, g, b), min = Math.min(r, g, b);
-      if (max - min > 24 || r < 22 || r > 72) { continue; }  // chess.com dark warm greys
-      var rect = el.getBoundingClientRect();
-      if (rect.width < 60 || rect.height < 30) { continue; }
-      el.style.setProperty('background-color', light ? (r >= 45 ? '#f7f4ff' : '#ffffff') : (r >= 45 ? '#090817' : '#17142f'), 'important');
-      el.dataset.bortPainted = '1';
-    }
-  }
-
-  // Remap chess.com's OWN theme variables: every grey/brown custom property on
-  // :root is rewritten to the matching Bort tone. This changes the page's real
-  // palette instead of painting over individual buttons.
-  function parseColor(value) {
-    var hex = value.match(/^#([0-9a-f]{6})$/i);
-    if (hex) {
-      var n = parseInt(hex[1], 16);
-      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-    }
-    var rgb = value.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/);
-    return rgb ? [+rgb[1], +rgb[2], +rgb[3]] : null;
-  }
-
-  function bortTone(name, color) {
-    if (CHROME_MAP[name]) { return CHROME_MAP[name]; }
-    var r = color[0], g = color[1], b = color[2];
-    // chess.com's green accent (buttons, highlights, badges) -> Bort violet.
-    if (g > r + 12 && g > b + 12) { return '#873ee0'; }
-    var max = Math.max(r, g, b), min = Math.min(r, g, b);
-    if (max - min > 30) { return null; }  // only neutral chess.com greys/browns
-    var lum = (r + g + b) / 3;
-    // What the variable is FOR decides the replacement: a background must stay
-    // dark even when chess.com feeds it a light grey, or panels turn white.
-    if (/border|line|divider|outline|ring/i.test(name)) {
-      return 'rgba(159,117,255,.28)';
-    }
-    if (/text|fg|foreground|icon|label|link|title|heading|copy/i.test(name)) {
-      return lum < 110 ? '#9b96b3' : '#f7f4ff';
-    }
-    if (/bg|background|surface|panel|card|input|button|hover|active|row|menu|dropdown|modal|overlay|chip|badge|fill|elevated|tooltip|skeleton/i.test(name)) {
-      if (lum < 55) { return '#090817'; }
-      if (lum < 120) { return '#17142f'; }
-      return '#241a4a';
-    }
-    return null;
-  }
-
-  // Never touch chess/game colours - only the chrome palette.
-  var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|brand|logo|red|yellow|blue|orange|teal|gold|puzzle-to-move|result-win|confirm-draw)/i;
-  // chess.com's chrome palette is warm-tinted, so it escapes the neutral check;
-  // these exact tokens are pinned to Bort tones.
-  var CHROME_MAP = {
-    '--background': '#090817', '--card': '#17142f', '--accent': '#873ee0',
-    '--border': 'rgba(159,117,255,.28)', '--input': '#0b1121',
-    '--foreground': '#f7f4ff', '--muted': '#9b96b3'
-  };
-
-  function remapThemeVariables() {
-    if (document.getElementById('bort-var-theme')) { return; }  // once per page
-    var light = document.documentElement.classList.contains('light-mode') ||
-                document.body.classList.contains('light-mode');
-    if (light) { return; }
-    var computed = getComputedStyle(document.documentElement);
-    var rules = [];
-    for (var i = 0; i < computed.length; i++) {
-      var name = computed[i];
-      if (name.indexOf('--') !== 0 || SKIP_VARS.test(name)) { continue; }
-      var color = parseColor(computed.getPropertyValue(name).trim());
-      if (!color) { continue; }
-      var tone = bortTone(name, color);
-      if (tone) { rules.push(name + ': ' + tone + ' !important;'); }
-    }
-    if (!rules.length) { return; }
-    var el = document.createElement('style');
-    el.id = 'bort-var-theme';
-    el.textContent = ':root, body { ' + rules.join(' ') + ' }';
-    (document.head || document.documentElement).appendChild(el);
-  }
-
-  // Any neutral (grey/brown/white) surface gets a Bort tone, and light text, so
-  // nothing behind text can stay chess.com-coloured or unreadable.
-  // closest() that also walks out of shadow roots (closest() alone stops at
-  // the shadow boundary, so elements inside a component were never excluded).
-  function composedClosest(el, selector) {
-    var node = el;
-    while (node) {
-      if (node.closest) {
-        var hit = node.closest(selector);
-        if (hit) { return hit; }
-      }
-      var root = node.getRootNode ? node.getRootNode() : null;
-      node = root && root.host ? root.host : null;
-    }
-    return null;
-  }
-
-  // Every element, including the ones inside chess.com's Web Components
-  // (player rows live in open shadow roots, invisible to document.querySelector).
-  function allElements() {
-    var out = [];
-    function walk(node) {
-      var list = node.querySelectorAll ? node.querySelectorAll('*') : [];
-      for (var i = 0; i < list.length; i++) {
-        var el = list[i];
-        if (el.tagName === 'STYLE' || el.tagName === 'SCRIPT') { continue; }
-        out.push(el);
-        // Like the extension: stay in the light DOM (no shadow-root piercing).
-      }
-    }
-    walk(document);
-    return out;
-  }
-
-  // If an element still has light text on a light background (player names,
-  // ratings), flip the text to a dark Bort tone.
-  function fixContrast() {
-    var nodes = allElements();
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      if (composedClosest(el, '#bort-client-root') ||
-          composedClosest(el, 'wc-chess-board, chess-board, #board, [class*="eval"]')) { continue; }
-      if (!/^(SPAN|DIV|A|B|STRONG|SMALL|P|TD)$/.test(el.tagName) || el.children.length > 2) { continue; }
-      var fg = parseColor(getComputedStyle(el).color);
-      if (!fg || (fg[0] + fg[1] + fg[2]) / 3 < 160) { continue; }
-      var bg = null;
-      var parent = el;
-      for (var depth = 0; parent && depth < 8 && !bg; depth++, parent = parent.parentElement) {
-        var match = getComputedStyle(parent).backgroundColor.match(
-          /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-        if (match && (match[4] === undefined || +match[4] > 0.5)) { bg = [+match[1], +match[2], +match[3]]; }
-      }
-      var gradient = /gradient/.test(getComputedStyle(el).backgroundImage || '');
-      if (!bg && gradient) { bg = [240, 240, 240]; }
-      if (!bg) { bg = [9, 8, 23]; }
-      if ((bg[0] + bg[1] + bg[2]) / 3 > 150) {
-        el.style.setProperty('background-color', '#17142f', 'important');
-        if (gradient) { el.style.setProperty('background-image', 'none', 'important'); }
-        el.style.setProperty('color', '#f7f4ff', 'important');
-      }
-    }
-  }
-
-  function paintLightSurfaces() {
-    var light = document.documentElement.classList.contains('light-mode') ||
-                document.body.classList.contains('light-mode');
-    if (light) { return; }
-    var nodes = allElements();
-    for (var i = 0; i < nodes.length; i++) {
-      var el = nodes[i];
-      if (!/^(DIV|SECTION|ARTICLE|LI|UL|OL|TR|TD|TH|HEADER|ASIDE|NAV|BUTTON|SPAN|P|H[1-4])$/.test(el.tagName)) { continue; }
-      if (el.dataset.bortRepaint || composedClosest(el, '#bort-client-root') ||
-          composedClosest(el, 'wc-chess-board, chess-board, #board, [class*="eval"]')) { continue; }
-      var match = getComputedStyle(el).backgroundColor.match(
-        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-      if (!match) { continue; }
-      var r = +match[1], g = +match[2], b = +match[3];
-      var alpha = match[4] === undefined ? 1 : +match[4];
-      if (alpha < 0.35) { continue; }
-      if (Math.max(r, g, b) - Math.min(r, g, b) > 26) { continue; }  // neutral only
-      var rect = el.getBoundingClientRect();
-      if (rect.width * rect.height < 1200) { continue; }
-      var lum = (r + g + b) / 3;
-      var tone = lum < 55 ? '#090817' : (lum < 120 ? '#17142f' : '#241a4a');
-      el.style.setProperty('background-color', tone, 'important');
-      el.style.setProperty('color', '#f7f4ff', 'important');
-      el.dataset.bortRepaint = '1';
-    }
-  }
-
-  // Hide empty grey placeholder boxes (e.g. the blank square in the game-over
-  // dialog) and images without a source.
-  function hideEmptyBoxes() {
-    var containers = document.querySelectorAll(
-      '[role="dialog"], [class*="modal"], [class*="game-over"], [class*="gameover"]');
-    for (var i = 0; i < containers.length; i++) {
-      var boxes = containers[i].querySelectorAll('div, span, section');
-      for (var j = 0; j < boxes.length; j++) {
-        var el = boxes[j];
-        if (el.dataset.bortBox || (el.textContent || '').trim()) { continue; }
-        if (el.querySelector('img, svg, canvas, video, iframe, button, a, input, textarea')) { continue; }
-        var rect = el.getBoundingClientRect();
-        if (rect.width < 12 || rect.height < 12) { continue; }
-        var match = getComputedStyle(el).backgroundColor.match(
-          /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-        if (!match) { continue; }
-        var r = +match[1], g = +match[2], b = +match[3];
-        var alpha = match[4] === undefined ? 1 : +match[4];
-        if (alpha < 0.05 || Math.max(r, g, b) - Math.min(r, g, b) > 18) { continue; }  // grey only
-        el.style.setProperty('display', 'none', 'important');
-        el.dataset.bortBox = '1';
-      }
-    }
-    var images = document.querySelectorAll('img');
-    for (var k = 0; k < images.length; k++) {
-      if (!images[k].getAttribute('src')) { images[k].style.display = 'none'; }
-    }
-  }
-
   applyBrand();
 
   sAd.addEventListener('change', function () {
@@ -1973,17 +1759,12 @@ var SKIP_VARS = /(piece|board|square|coordinate|highlight|eval|arrow|accent|bran
   } catch (e) {}
   setInterval(function () {
     if (adblockOn && !document.getElementById('bort-adblock-css')) { applyAdblock(true); }
-    applySurfaces();
     if (adblockOn) { hideUpsells(); }
+    applySurfaces();
+    injectStyle('bort-users', USER_CSS);
     remapThemeVariables();
     paintNeutralSurfaces();
     fixContrast();
-    if (!document.getElementById('bort-users')) {
-      var usersStyle = document.createElement('style');
-      usersStyle.id = 'bort-users';
-      usersStyle.textContent = USER_CSS;
-      (document.head || document.documentElement).appendChild(usersStyle);
-    }
     watchBoardSounds();
     if (boardTheme !== 'Default' && !document.getElementById('bort-board-theme')) { applyBoardTheme(boardTheme); }
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
