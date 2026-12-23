@@ -7,6 +7,11 @@
     '  --theme-background-color: #090817 !important;',
     '  --color-bg-surface: #0d0b1e !important;',
     '  --color-bg-panel: rgba(23, 20, 47, .75) !important;',
+    // Green tokens feed chess.com's primary buttons (background gradient).
+    // Map them to Bort violet so green buttons stay themed; game greens stay.
+    '  --color-green-300: #873ee0 !important;',
+    '  --color-green-400: #5849d9 !important;',
+    '  --color-green-500: #4a39c4 !important;',
     '}',
     'body { background-color: #090817 !important; }',
     '.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }'

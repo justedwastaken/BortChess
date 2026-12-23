@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.12"
+VERSION = "2.4.13"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -45,7 +45,9 @@ ANALYSIS_URL = "https://wintrchess.com/analysis"
 
 # Bort surface overrides: chess.com's grey page/panels -> Bort navy. Injected as
 # early as possible (document created) so there is no flash of the grey theme.
-BORT_SURFACE_CSS = ':root, body {\n  --theme-background-color: #090817 !important;\n  --color-bg-surface: #0d0b1e !important;\n  --color-bg-panel: rgba(23, 20, 47, .75) !important;\n}\nbody { background-color: #090817 !important; }\n.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }'
+# Green tokens feed chess.com's primary buttons (background gradient). Map them
+# to Bort violet so green buttons stay themed; other green game tokens untouched.
+BORT_SURFACE_CSS = ':root, body {\n  --theme-background-color: #090817 !important;\n  --color-bg-surface: #0d0b1e !important;\n  --color-bg-panel: rgba(23, 20, 47, .75) !important;\n  --color-green-300: #873ee0 !important;\n  --color-green-400: #5849d9 !important;\n  --color-green-500: #4a39c4 !important;\n}\nbody { background-color: #090817 !important; }\n.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }'
 
 
 def resource(name):
