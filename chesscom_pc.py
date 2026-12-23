@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.5"
+VERSION = "2.4.6"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -1578,7 +1578,7 @@ CLIENT_JS = r"""
         var el = list[i];
         if (el.tagName === 'STYLE' || el.tagName === 'SCRIPT') { continue; }
         out.push(el);
-        if (el.shadowRoot) { walk(el.shadowRoot); }
+        // Like the extension: stay in the light DOM (no shadow-root piercing).
       }
     }
     walk(document);
