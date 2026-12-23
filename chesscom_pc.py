@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.7"
+VERSION = "2.4.8"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -506,6 +506,9 @@ CLIENT_JS = r"""
     '[data-ad-slot],[data-ad-unit],[class*="ad-slot"],[class*="ad-container"],',
     '[class*="ad-wrapper"],[class*="ad-unit"],[class*="ad-banner"],',
     '[class*="advertisement"],[id^="div-gpt-ad"],[id^="google_ads_"],',
+    '[class*="game-over"] [class*="ad-"], [class*="game-over"] [class*="advert"],',
+    '[class*="game-result"] [class*="ad-"], [class*="modal"] [class*="ad-container"],',
+    '[class*="modal"] [class*="ad-slot"], [class*="modal"] [class*="ad-banner"], [class*="modal"] [class*="advert"],',
     '[id^="ad-slot"],[id*="-ad-slot"]',
     '{display:none !important;}'
   ].join('');
@@ -2567,7 +2570,11 @@ def _on_loaded():
         pass
     host = (urlparse(url).hostname or "").lower()
     if host == "chessiro.com" or host.endswith(".chessiro.com"):
-        # Analysis view: submit the PGN we came with.
+        # Analysis view: Bort exit controls + submit the PGN we came with.
+        try:
+            _window.evaluate_js(BACK_JS)
+        except Exception:
+            pass
         if _pending_pgn:
             pgn, _pending_pgn = _pending_pgn, ""
             threading.Thread(target=_inject_pgn, args=(_window, pgn), daemon=True).start()
