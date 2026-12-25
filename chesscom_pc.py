@@ -35,7 +35,7 @@ from urllib.parse import quote, unquote, urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.18"
+VERSION = "2.4.19"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -48,7 +48,7 @@ INSTALL_DIR_NAME = "ChessCom"
 # the board texture and piece set from the Bort settings. It is served from
 # a loopback-only HTTP server so the engine workers and theme assets load
 # as same-origin resources; the PGN travels in the URL fragment.
-REVIEW_DEFAULT_BOARD = "lichess_purple"
+REVIEW_DEFAULT_BOARD = "green"
 REVIEW_DEFAULT_PIECE = "classic"
 
 # Bort surface overrides: chess.com's grey page/panels -> Bort navy. Injected as
@@ -2388,6 +2388,14 @@ class _ReviewRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if path == "/boards/__custom__.webp":
+            return self._serve_custom("custom_board")
+        if path.startswith("/pieces/__custom__/"):
+            code = os.path.basename(path)[: -len(".webp")]
+            if re.match(r"^[wb][pnbrqk]$", code):
+                return self._serve_custom("piece_" + code)
+            self.send_error(404)
+            return
         if path.startswith("/boards/") or path.startswith("/pieces/"):
             rel = path.lstrip("/")
             base = resource(rel.split("/", 1)[0])
@@ -2414,6 +2422,25 @@ class _ReviewRequestHandler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             return
         super().do_GET()
+
+    def _serve_custom(self, name):
+        found = _custom_image_file(name)
+        if not found:
+            self.send_error(404)
+            return
+        target, mime = found
+        try:
+            with open(target, "rb") as handle:
+                data = handle.read()
+        except OSError:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
 
     def guess_type(self, path, *args):
         if path.endswith(".wasm"):
@@ -2458,12 +2485,29 @@ def _is_review_url(url):
     return (parsed.hostname or "").lower() == "127.0.0.1" and parsed.path in ("", "/", "/analysis", "/index.html") and bool(_review_origin)
 
 
+def _custom_image_file(name):
+    """(path, mime) of an uploaded custom image in the data dir, or None."""
+    folder = os.path.join(_data_dir(), "custom")
+    for ext in ("webp", "png", "jpg", "gif"):
+        path = os.path.join(folder, str(name) + "." + ext)
+        if os.path.isfile(path):
+            mime = "image/jpeg" if ext == "jpg" else "image/" + ext
+            return path, mime
+    return None
+
+
 def _review_theme():
     """(board key, piece key, piece scale) for the review board from settings."""
     board_name = str(_settings.get("board_theme") or "Default")
     piece_name = str(_settings.get("piece_theme") or "Default")
     board_key = _BOARD_BY_NAME.get(board_name.lower()) if board_name != "Default" else None
     piece_key = _PIECE_BY_NAME.get(piece_name.lower()) if piece_name != "Default" else None
+    if board_name == "Custom" and _custom_image_file("custom_board"):
+        board_key = "__custom__"
+    if piece_name == "Custom" and any(
+        _custom_image_file("piece_" + code) for code in PIECE_CODES
+    ):
+        piece_key = "__custom__" 
     scale = 1.0
     metrics = PIECE_METRICS.get(piece_name) if piece_name != "Default" else None
     if metrics and metrics.get("scale"):
