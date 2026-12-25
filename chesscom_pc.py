@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.14"
+VERSION = "2.4.15"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -2006,22 +2006,96 @@ CLIENT_JS = r"""
     }
   } catch (e) {}
 
+  function pgnFromAnalysisHtml(html) {
+    html = String(html || '');
+    // /analysis/game/<type>/<id> embeds the game context as JS:
+    //   pgn: '\u005BEvent...'
+    var m = /(?:^|[\s,{])pgn\s*:\s*'((?:[^'\\]|\\.)*)'/.exec(html);
+    if (!m) { m = /(?:^|[\s,{])pgn\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(html); }
+    if (!m) { return ''; }
+    var decoded = m[1].replace(/\\(u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[rnbtfv0'"\\\/])/g, function (all, code) {
+      var c = code.charAt(0);
+      if (c === 'u' || c === 'x') { return String.fromCharCode(parseInt(code.slice(1), 16)); }
+      if (c === 'n') { return '\n'; }
+      if (c === 'r') { return '\r'; }
+      if (c === 't') { return '\t'; }
+      if (c === 'b') { return '\b'; }
+      if (c === 'f') { return '\f'; }
+      if (c === 'v') { return '\v'; }
+      if (c === '0') { return '\0'; }
+      return c;
+    });
+    return looksLikePgn(decoded) ? decoded.trim() : '';
+  }
+
+  function reviewGameTarget(el) {
+    var link = el && el.closest ? el.closest('[href]') : null;
+    if (!link) { return null; }
+    var href = link.getAttribute('href') || '';
+    var m = /\/analysis\/game\/(daily|live|master|pgn|computer|coach)\/([^/?#]+)/.exec(href);
+    if (!m) { return null; }
+    var abs = href;
+    try { abs = new URL(href, location.href).href; } catch (e) {
+      if (!/^https?:/i.test(abs)) { abs = location.origin + (href.charAt(0) === '/' ? '' : '/') + href; }
+    }
+    return { href: abs, type: m[1], id: m[2] };
+  }
+
+  function fetchReviewPgn(target, callback) {
+    var done = false;
+    var timer = 0;
+    function finish(pgn) {
+      if (done) { return; }
+      done = true;
+      clearTimeout(timer);
+      callback(String(pgn || '').trim());
+    }
+    timer = setTimeout(function () { finish(''); }, 9000);
+    if (!target || !window.fetch) { finish(''); return; }
+    try {
+      fetch(target.href, { credentials: 'same-origin' }).then(function (res) {
+        if (!res.ok) { throw new Error('status ' + res.status); }
+        return res.text();
+      }).then(function (html) {
+        finish(pgnFromAnalysisHtml(html));
+      }).catch(function () { finish(''); });
+    } catch (e) { finish(''); }
+  }
+
+  var bypassClick = false;
   document.addEventListener('click', function (event) {
+    if (bypassClick) { return; }
     var target = event.target;
     var el = target && target.closest ? target.closest('a, button, [role="button"]') : null;
     if (!el) { return; }
     var text = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-    if (!/analy[sz]e game|game review|review game/.test(text)) { return; }
-    // Take over the click: chess.com would navigate to its own analysis page.
+    var review = reviewGameTarget(el);
+    var isReview = !!review || /analy[sz]e game|game review|review game/.test(text) ||
+      /^(review|start review|review now)$/.test(text);
+    if (!isReview) { return; }
+    // Take over the click: chess.com would open its own review page.
     event.preventDefault();
     event.stopPropagation();
-    extractPgn(function (pgn) {
-      if (!pgn) { pgn = findPgn(); }
+    function launch(pgn) {
+      pgn = String(pgn || '').trim();
       if (pgn) {
         pendingPgn = '';
+        pendingPgnAt = 0;
         api('chess_analyze_pgn', [pgn]);
+      } else if (review) {
+        window.location.href = review.href;
+      } else {
+        // No PGN available: let chess.com handle its button as before.
+        try { bypassClick = true; el.click(); } finally { bypassClick = false; }
       }
-    });
+    }
+    if (review) {
+      // Archive/history Review links: fetch the target analysis page, which
+      // carries the game's PGN, then copy it and start WintrChess there.
+      fetchReviewPgn(review, launch);
+      return;
+    }
+    extractPgn(function (pgn) { launch(pgn || findPgn()); });
   }, true);
 
   var currentZoom = 100;

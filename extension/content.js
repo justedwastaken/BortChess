@@ -401,16 +401,118 @@
     }, 400);
   }
 
+  function pgnFromAnalysisHtml(html) {
+    html = String(html || '');
+    // /analysis/game/<type>/<id> embeds the game context as JS:
+    //   pgn: '\u005BEvent...'
+    var m = /(?:^|[\s,{])pgn\s*:\s*'((?:[^'\\]|\\.)*)'/.exec(html);
+    if (!m) { m = /(?:^|[\s,{])pgn\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(html); }
+    if (!m) { return ''; }
+    var decoded = m[1].replace(/\\(u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[rnbtfv0'"\\\/])/g, function (all, code) {
+      var c = code.charAt(0);
+      if (c === 'u' || c === 'x') { return String.fromCharCode(parseInt(code.slice(1), 16)); }
+      if (c === 'n') { return '\n'; }
+      if (c === 'r') { return '\r'; }
+      if (c === 't') { return '\t'; }
+      if (c === 'b') { return '\b'; }
+      if (c === 'f') { return '\f'; }
+      if (c === 'v') { return '\v'; }
+      if (c === '0') { return '\0'; }
+      return c;
+    });
+    return looksLikePgn(decoded) ? decoded.trim() : '';
+  }
+
+  function reviewGameTarget(el) {
+    var link = el && el.closest ? el.closest('[href]') : null;
+    if (!link) { return null; }
+    var href = link.getAttribute('href') || '';
+    var m = /\/analysis\/game\/(daily|live|master|pgn|computer|coach)\/([^/?#]+)/.exec(href);
+    if (!m) { return null; }
+    var abs = href;
+    try { abs = new URL(href, location.href).href; } catch (e) {
+      if (!/^https?:/i.test(abs)) { abs = location.origin + (href.charAt(0) === '/' ? '' : '/') + href; }
+    }
+    return { href: abs, type: m[1], id: m[2] };
+  }
+
+  function fetchReviewPgn(target, callback) {
+    var done = false;
+    var timer = 0;
+    function finish(pgn) {
+      if (done) { return; }
+      done = true;
+      clearTimeout(timer);
+      callback(String(pgn || '').trim());
+    }
+    timer = setTimeout(function () { finish(''); }, 9000);
+    if (!target || !window.fetch) { finish(''); return; }
+    try {
+      fetch(target.href, { credentials: 'same-origin' }).then(function (res) {
+        if (!res.ok) { throw new Error('status ' + res.status); }
+        return res.text();
+      }).then(function (html) {
+        finish(pgnFromAnalysisHtml(html));
+      }).catch(function () { finish(''); });
+    } catch (e) { finish(''); }
+  }
+
+  function fallbackCopy(text) {
+    try {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      (document.body || document.documentElement).appendChild(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
+    } catch (e) {}
+  }
+
+  function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(function () { fallbackCopy(text); });
+        return;
+      }
+    } catch (e) {}
+    fallbackCopy(text);
+  }
+
+  function startAnalysis(pgn) {
+    pgn = String(pgn || '').trim();
+    if (!pgn) { return false; }
+    copyText(pgn);
+    chrome.storage.local.set({ pendingPgn: pgn }).then(showAnalysisOverlay);
+    return true;
+  }
+
+  var bypassClick = false;
   document.addEventListener('click', function (event) {
+    if (bypassClick) { return; }
     var el = event.target && event.target.closest ? event.target.closest('a, button, [role="button"]') : null;
     if (!el) { return; }
     var text = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-    if (!/analy[sz]e game|game review|review game/.test(text)) { return; }
+    var review = reviewGameTarget(el);
+    var isReview = !!review || /analy[sz]e game|game review|review game/.test(text) ||
+      /^(review|start review|review now)$/.test(text);
+    if (!isReview) { return; }
     event.preventDefault();
     event.stopPropagation();
+    function launch(pgn) {
+      if (startAnalysis(pgn)) { return; }
+      if (review) { window.location.href = review.href; return; }
+      // No PGN available: let chess.com handle its button as before.
+      try { bypassClick = true; el.click(); } finally { bypassClick = false; }
+    }
+    if (review) {
+      // Archive/history Review links: fetch the target analysis page, which
+      // carries the game's PGN, then copy it and start WintrChess there.
+      fetchReviewPgn(review, launch);
+      return;
+    }
     extractPgn(function (pgn) {
-      if (!pgn) { return; }
-      chrome.storage.local.set({ pendingPgn: pgn }).then(showAnalysisOverlay);
+      if (pgn) { launch(pgn); }
     });
   }, true);
 
