@@ -33,7 +33,7 @@ from urllib.parse import urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.15"
+VERSION = "2.4.16"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -2435,6 +2435,12 @@ BACK_JS = r"""
 """
 
 _pending_pgn = ""
+_last_chesscom_url = DEFAULT_URL
+
+
+def _is_chesscom_url(url):
+    host = (urlparse(str(url or "")).hostname or "").lower()
+    return host == "chess.com" or host.endswith(".chess.com")
 
 
 def _inject_pgn(window, pgn):
@@ -2469,12 +2475,20 @@ def chess_analyze_pgn(pgn):
     Copies the PGN to the clipboard, opens WintrChess in the Bort window itself
     and starts the review once the page is ready.
     """
-    global _pending_pgn
+    global _pending_pgn, _last_chesscom_url
     pgn = str(pgn or "").strip()
     if pgn:
         _copy_text(pgn)
         _record_pgn(pgn)
     _pending_pgn = pgn
+    # Remember the exact chess.com page (archive, game, ...) so the analysis
+    # view's "Chess.com" button returns there instead of the homepage.
+    try:
+        current = str(_window.get_current_url() or "")
+    except Exception:
+        current = ""
+    if _is_chesscom_url(current):
+        _last_chesscom_url = current
     try:
         _window.load_url(ANALYSIS_URL)
     except Exception:
@@ -2484,8 +2498,10 @@ def chess_analyze_pgn(pgn):
 
 def chess_back_to_chesscom():
     """Exposed to JS as window.pywebview.api.chess_back_to_chesscom."""
+    global _last_chesscom_url
+    url = _last_chesscom_url if _is_chesscom_url(_last_chesscom_url) else DEFAULT_URL
     try:
-        _window.load_url(DEFAULT_URL)
+        _window.load_url(url)
     except Exception:
         pass
     return True
@@ -3007,13 +3023,15 @@ def _boot(url):
 
 
 def _on_loaded():
-    global _pending_pgn
+    global _pending_pgn, _last_chesscom_url
     url = ""
     try:
         url = str(_window.get_current_url() or "")
     except Exception:
         pass
     host = (urlparse(url).hostname or "").lower()
+    if _is_chesscom_url(url):
+        _last_chesscom_url = url
     if host == "wintrchess.com" or host.endswith(".wintrchess.com"):
         # Analysis view: Bort exit controls, ad-free styling + start the review.
         try:
