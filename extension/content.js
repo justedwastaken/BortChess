@@ -503,6 +503,9 @@
       var m = /\/member\/([^/?#]+)/.exec(el.getAttribute('href') || '');
       if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
     }
+    // Fallback: extract username from the current page URL (/member/<name>/...)
+    var um = /\/member\/([^/?#]+)/.exec(window.location.pathname || '');
+    if (um) { try { return decodeURIComponent(um[1]); } catch (e) { return um[1]; } }
     return '';
   }
 

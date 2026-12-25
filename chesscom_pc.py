@@ -35,7 +35,7 @@ from urllib.parse import quote, unquote, urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.20"
+VERSION = "2.4.21"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -2030,6 +2030,9 @@ CLIENT_JS = r"""
       var m = /\/member\/([^/?#]+)/.exec(el.getAttribute('href') || '');
       if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
     }
+    // Fallback: extract username from the current page URL (/member/<name>/...)
+    var um = /\/member\/([^/?#]+)/.exec(window.location.pathname || '');
+    if (um) { try { return decodeURIComponent(um[1]); } catch (e) { return um[1]; } }
     return '';
   }
 
@@ -2727,6 +2730,28 @@ def _back_js():
     return BACK_JS.replace("%ANALYSIS_AD_CSS%", json.dumps(WINTR_AD_CSS))
 
 
+def _orientation_from_pgn(pgn, flip, url):
+    """Resolve the review orientation: trust the caller's flip when it says
+    Black; otherwise derive it from the PGN players and the current page URL
+    (/member/<name>/...) so the user's pieces always end up at the bottom."""
+    if str(flip or "").lower() == "black":
+        return "black"
+    text = str(pgn or "")
+    match = re.search(r"/member/([^/?#]+)", str(url or ""))
+    user = ""
+    if match:
+        try:
+            user = unquote(match.group(1)).lower()
+        except Exception:
+            user = match.group(1).lower()
+    if not user:
+        return "white"
+    black = re.search(r'\[Black\s+"([^"]*)"\]', text)
+    if black and black.group(1).strip().lower() == user:
+        return "black"
+    return "white"
+
+
 def chess_analyze_pgn(pgn, flip="white"):
     """Exposed to JS as window.pywebview.api.chess_analyze_pgn.
 
@@ -2747,6 +2772,7 @@ def chess_analyze_pgn(pgn, flip="white"):
         current = ""
     if _is_chesscom_url(current):
         _last_chesscom_url = current
+    flip = _orientation_from_pgn(pgn, flip, current)
     url = _review_url(pgn, flip)
     try:
         _window.load_url(url)
@@ -2922,7 +2948,13 @@ def chess_reanalyze_last():
     """Exposed to JS as window.pywebview.api.chess_reanalyze_last."""
     if not _pgn_history:
         return False
-    return chess_analyze_pgn(_pgn_history[0])
+    try:
+        current = str(_window.get_current_url() or "")
+    except Exception:
+        current = ""
+    return chess_analyze_pgn(
+        _pgn_history[0], _orientation_from_pgn(_pgn_history[0], "white", current)
+    )
 
 
 def chess_copy_last_pgn():
