@@ -590,6 +590,15 @@
         'display:grid;place-items:center;font-size:17px}' +
       '.tile img{width:100%;height:100%;object-fit:cover;display:block}' +
       '.tile.selected{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}' +
+      '.tile{position:relative}' +
+      '.tile .fav{position:absolute;top:2px;right:2px;width:19px;height:19px;border-radius:6px;display:grid;place-items:center;' +
+        'font-size:12px;line-height:1;color:#6d668a;background:rgba(9,8,23,.6);cursor:pointer;user-select:none}' +
+      '.tile .fav:hover{color:#e6d9ff}' +
+      '.tile .fav.on{color:#ffcf4d}' +
+      '.searchbar{width:100%;background:#0b1121;color:#f7f4ff;border:1px solid rgba(159,119,255,.19);border-radius:8px;' +
+        'padding:7px 9px;font-family:inherit;font-size:12px;margin:2px 0 4px;outline:0}' +
+      '.searchbar:focus{border-color:rgba(170,126,255,.55)}' +
+      '.searchbar::placeholder{color:#6d668a}' +
       '::-webkit-scrollbar{width:10px;height:10px}' +
       '::-webkit-scrollbar-track{background:#100d25}' +
       '::-webkit-scrollbar-thumb{background:#3a2b5e;border-radius:6px;border:2px solid #100d25}' +
@@ -603,8 +612,12 @@
           '<button id="close">\u00d7</button></div>' +
         '<div class="section">Experience</div>' +
         '<label class="row">Ad blocking <input type="checkbox" class="switch" id="set-adblock"></label>' +
-        '<div class="section">Board</div><div class="grid" id="board-grid"></div>' +
-        '<div class="section">Pieces</div><div class="grid" id="piece-grid"></div>' +
+        '<div class="section">Board</div>' +
+        '<input class="searchbar" id="board-search" type="text" placeholder="Search boards..." autocomplete="off">' +
+        '<div class="grid" id="board-grid"></div>' +
+        '<div class="section">Pieces</div>' +
+        '<input class="searchbar" id="piece-search" type="text" placeholder="Search piece sets..." autocomplete="off">' +
+        '<div class="grid" id="piece-grid"></div>' +
         '<div class="section">Layout</div>' +
         '<label class="row">Hide sidebar <input type="checkbox" class="switch" id="set-hide-sidebar"></label>' +
         '<label class="row">Coordinates <input type="checkbox" class="switch" id="set-coordinates"></label>' +
@@ -621,10 +634,15 @@
     shadow.getElementById('close').addEventListener('click', function () { panel.hidden = true; });
 
     var adSwitch = shadow.getElementById('set-adblock');
-    chrome.storage.sync.get({ adblock: true, board: '', piece: '' }).then(function (stored) {
+    var boardFavs = [];
+    var pieceFavs = [];
+
+    chrome.storage.sync.get({ adblock: true, board: '', piece: '', boardFavs: [], pieceFavs: [] }).then(function (stored) {
       adSwitch.checked = !!stored.adblock;
-      mark(shadow.getElementById('board-grid'), stored.board);
-      mark(shadow.getElementById('piece-grid'), stored.piece);
+      boardFavs = Array.isArray(stored.boardFavs) ? stored.boardFavs.slice() : [];
+      pieceFavs = Array.isArray(stored.pieceFavs) ? stored.pieceFavs.slice() : [];
+      rebuildBoardGrid();
+      rebuildPieceGrid();
     });
     adSwitch.addEventListener('change', function () { chrome.storage.sync.set({ adblock: adSwitch.checked }); });
 
@@ -636,33 +654,83 @@
       }
     }
 
-    function fillGrid(grid, items, onPick, makeSrc) {
+    function fillGrid(grid, items, onPick, makeSrc, favKind, favList, searchInput, currentValue) {
       if (!grid) { return; }
+      var query = (searchInput && searchInput.value || '').trim().toLowerCase();
+      var shown = items.filter(function (item) {
+        return !query || item.label.toLowerCase().indexOf(query) !== -1;
+      });
+      shown.sort(function (a, b) {
+        var af = favList.indexOf(a.value) !== -1 ? 0 : 1;
+        var bf = favList.indexOf(b.value) !== -1 ? 0 : 1;
+        return af - bf;
+      });
+      grid.innerHTML = '';
       function add(value, label, node) {
         var tile = document.createElement('button');
         tile.className = 'tile';
         tile.dataset.value = value;
         tile.title = label;
         if (node) { tile.appendChild(node); } else { tile.textContent = label; tile.style.fontSize = '9px'; }
+        if (favKind) {
+          var isFav = favList.indexOf(value) !== -1;
+          var star = document.createElement('span');
+          star.className = 'fav' + (isFav ? ' on' : '');
+          star.textContent = '\u2605';
+          star.title = isFav ? 'Remove from favourites' : 'Add to favourites';
+          star.addEventListener('click', function (event) {
+            event.stopPropagation();
+            var index = favList.indexOf(value);
+            if (index === -1) { favList.push(value); } else { favList.splice(index, 1); }
+            var payload = {};
+            payload[favKind === 'board' ? 'boardFavs' : 'pieceFavs'] = favList.slice();
+            chrome.storage.sync.set(payload);
+            fillGrid(grid, items, onPick, makeSrc, favKind, favList, searchInput, currentValue);
+          });
+          tile.appendChild(star);
+        }
         tile.addEventListener('click', function () { mark(grid, value); onPick(value); });
         grid.appendChild(tile);
       }
-      add('', 'Default', null);
-      items.forEach(function (item) {
+      if (!query || 'default'.indexOf(query) !== -1) { add('', 'Default', null); }
+      shown.forEach(function (item) {
         var img = document.createElement('img');
         img.loading = 'lazy';
         img.src = makeSrc(item.value);
         add(item.value, item.label, img);
       });
+      mark(grid, currentValue);
     }
 
-    fillGrid(shadow.getElementById('board-grid'), window.BORT_BOARDS || [], function (value) {
-      chrome.storage.sync.set({ board: value });
-    }, function (value) { return chrome.runtime.getURL('boards/' + value); });
+    var boardSearch = shadow.getElementById('board-search');
+    var pieceSearch = shadow.getElementById('piece-search');
+    var currentBoard = '', currentPiece = '';
 
-    fillGrid(shadow.getElementById('piece-grid'), window.BORT_PIECES || [], function (value) {
-      chrome.storage.sync.set({ piece: value });
-    }, function (value) { return chrome.runtime.getURL('pieces/' + value + '/wn.webp'); });
+    function rebuildBoardGrid() {
+      fillGrid(shadow.getElementById('board-grid'), window.BORT_BOARDS || [], function (value) {
+        currentBoard = value;
+        chrome.storage.sync.set({ board: value });
+      }, function (value) { return chrome.runtime.getURL('boards/' + value); },
+        'board', boardFavs, boardSearch, currentBoard);
+    }
+
+    function rebuildPieceGrid() {
+      fillGrid(shadow.getElementById('piece-grid'), window.BORT_PIECES || [], function (value) {
+        currentPiece = value;
+        chrome.storage.sync.set({ piece: value });
+      }, function (value) { return chrome.runtime.getURL('pieces/' + value + '/wn.webp'); },
+        'piece', pieceFavs, pieceSearch, currentPiece);
+    }
+
+    if (boardSearch) { boardSearch.addEventListener('input', rebuildBoardGrid); }
+    if (pieceSearch) { pieceSearch.addEventListener('input', rebuildPieceGrid); }
+
+    chrome.storage.sync.get({ board: '', piece: '' }).then(function (stored) {
+      currentBoard = stored.board || '';
+      currentPiece = stored.piece || '';
+      rebuildBoardGrid();
+      rebuildPieceGrid();
+    });
 
     // Layout + custom CSS, stored alongside the theme choices.
     var layout = { hideSidebar: false, coordinates: true, customCss: '' };
