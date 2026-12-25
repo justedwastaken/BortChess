@@ -359,7 +359,7 @@
   // Clock/turn highlights change between ticks: keep timer text readable 24/7.
   setInterval(fixClockContrast, 300);
 
-  // ---- Analyze game -> WintrChess ------------------------------------------
+  // ---- Analyze game -> local WintrChess (Bort build) ------------------------
   function looksLikePgn(text) {
     text = String(text || '');
     return /\[Event\s/.test(text) || /\[Site\s/.test(text) || (/\b1\.\s/.test(text) && (text.match(/\d+\./g) || []).length >= 3);
@@ -479,11 +479,48 @@
     fallbackCopy(text);
   }
 
+  function b64urlEncode(text) {
+    var bytes = new TextEncoder().encode(text);
+    var bin = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function currentUsername() {
+    var sels = [
+      'a.profile-avatar[href^="/member/"]',
+      'a.cc-user-username-component[href^="/member/"]',
+      'a[class*="avatar"][href^="/member/"]'
+    ];
+    for (var i = 0; i < sels.length; i++) {
+      var el = document.querySelector(sels[i]);
+      if (!el) continue;
+      var m = /\/member\/([^/?#]+)/.exec(el.getAttribute('href') || '');
+      if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+    }
+    return '';
+  }
+
+  // Flip the local review board so the logged-in user's pieces start at
+  // the bottom when the user plays Black in this game.
+  function orientationFor(pgn) {
+    var user = currentUsername().toLowerCase();
+    if (!user) return 'white';
+    var black = /\[Black\s+"([^"]*)"\]/.exec(String(pgn || ''));
+    if (black && black[1].trim().toLowerCase() === user) return 'black';
+    return 'white';
+  }
+
   function startAnalysis(pgn) {
     pgn = String(pgn || '').trim();
     if (!pgn) { return false; }
     copyText(pgn);
-    chrome.storage.local.set({ pendingPgn: pgn }).then(showAnalysisOverlay);
+    var flip = orientationFor(pgn);
+    chrome.storage.sync.get({ board: '', piece: '' }).then(function (stored) {
+      showAnalysisOverlay(pgn, flip, stored.board || '', stored.piece || '');
+    }, function () { showAnalysisOverlay(pgn, flip, '', ''); });
     return true;
   }
 
@@ -507,7 +544,7 @@
     }
     if (review) {
       // Archive/history Review links: fetch the target analysis page, which
-      // carries the game's PGN, then copy it and start WintrChess there.
+      // carries the game's PGN, then copy it and open the local review there.
       fetchReviewPgn(review, launch);
       return;
     }
@@ -653,15 +690,28 @@
   }
 
 
-  // WintrChess embedded over chess.com instead of a new tab.
-  function showAnalysisOverlay() {
+  // Local WintrChess embedded over chess.com instead of a new tab: the
+  // bundled wintr/ build runs Stockfish 19 locally in the iframe, with the
+  // Bort board/piece themes and the board flipped to the user's colour.
+  function showAnalysisOverlay(pgn, flip, boardValue, pieceValue) {
     if (document.getElementById('bort-analysis-overlay')) { return; }
     var host = document.createElement('div');
     host.id = 'bort-analysis-overlay';
     host.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:#090817;';
     var frame = document.createElement('iframe');
-    frame.src = 'https://wintrchess.com/analysis';
-    frame.style.cssText = 'width:100%;height:100%;border:0;background:#fff;';
+    var boardKey = String(boardValue || '').replace(/\.webp$/i, '') || 'lichess_purple';
+    var pieceKey = String(pieceValue || '') || 'classic';
+    frame.src = chrome.runtime.getURL('wintr/apps/features/analysis.html') +
+      '#pgn=' + b64urlEncode(pgn) + '&flip=' + encodeURIComponent(flip || 'white') +
+      '&board=' + encodeURIComponent(boardKey) + '&piece=' + encodeURIComponent(pieceKey) + '&pscale=1.0';
+    frame.style.cssText = 'width:100%;height:100%;border:0;background:#090817;';
+    var reviewOrigin = '';
+    try { reviewOrigin = new URL(frame.src).origin; } catch (e) { reviewOrigin = ''; }
+    function onMessage(event) {
+      if (!host.isConnected || event.origin !== reviewOrigin) { return; }
+      if (event.data && event.data.type === 'bort-review-back') { host.remove(); }
+    }
+    window.addEventListener('message', onMessage);
     var close = document.createElement('button');
     close.textContent = '\u00d7';
     close.title = 'Close analysis';

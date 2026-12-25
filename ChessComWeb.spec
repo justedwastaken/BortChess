@@ -9,6 +9,7 @@ a = Analysis(
     datas=[('boards', 'boards'), ('boards_thumbs', 'boards_thumbs'),
            ('pieces', 'pieces'), ('pieces_thumbs', 'pieces_thumbs'),
            ('sounds', 'sounds'),
+           ('wintr', 'wintr'),
            ('board_manifest.json', '.'), ('piece_manifest.json', '.'),
            ('sounds_manifest.json', '.')],
     hiddenimports=[],

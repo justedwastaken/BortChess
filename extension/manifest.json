@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Bort Chess",
-  "version": "2.2.7",
-  "description": "Bort-themed enhancements for chess.com: ad blocking, board and piece themes, and one-click WintrChess analysis.",
+  "version": "2.3.0",
+  "description": "Bort-themed enhancements for chess.com: ad blocking, board and piece themes, and one-click local WintrChess analysis (Stockfish 19).",
   "permissions": [
     "storage",
     "declarativeNetRequest",
@@ -11,7 +11,6 @@
   ],
   "host_permissions": [
     "https://www.chess.com/*",
-    "https://wintrchess.com/*",
     "https://api.github.com/*"
   ],
   "background": {
@@ -36,23 +35,14 @@
         "content.js"
       ],
       "run_at": "document_start"
-    },
-    {
-      "matches": [
-        "https://wintrchess.com/*"
-      ],
-      "js": [
-        "wintrchess.js"
-      ],
-      "run_at": "document_idle",
-      "all_frames": true
     }
   ],
   "web_accessible_resources": [
     {
       "resources": [
         "boards/*",
-        "pieces/*/*"
+        "pieces/*/*",
+        "wintr/*"
       ],
       "matches": [
         "https://www.chess.com/*"

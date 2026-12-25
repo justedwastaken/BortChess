@@ -37,6 +37,7 @@ ChessComSetup.exe  (PyInstaller + Tkinter installer, ~49 MB)
 | `make_thumbs.py` | Builds the 96px picker previews (`boards_thumbs\`, `pieces_thumbs\`). |
 | `boards\`, `pieces\`, manifests | Bundled board/piece assets (embedded in the shell exe). |
 | `chesscom.ico`, `installer_logo.png` | Generated artwork. |
+| `wintr/` | Bundled local WintrChess build (GPL-3.0; Stockfish 19 WASM, Bort-themed - see `wintr/licenses/`). |
 | `build.ps1` | One-command rebuild: icon â†’ shell â†’ installer. |
 | `dist\ChessComWeb.exe` | Standalone shell (usable as-is, no install needed). |
 | `dist\ChessComSetup.exe` | Installer: shortcuts, Apps & Features entry, uninstaller. |
@@ -162,17 +163,23 @@ overlay. It targets **Orion on iOS** and extension-capable Android
 browsers (**Firefox, Edge, Kiwi, Samsung Internet**); see `extension/README.md`
 for install steps on each.
 
-### Analyze game â†’ WintrChess
+### Analyze game -> local WintrChess
 
-Clicking â€œAnalyze gameâ€ (or â€œGame Reviewâ€) after a game hooks the click, finds
-the PGN on the page (Share â†’ PGN, or captures one the site copies to the
-clipboard), copies it and opens [WintrChess](https://wintrchess.com/analysis) **in
-the Bort window itself** (no second window) and submits the PGN automatically.
-WintrChess's ad slots and Google consent dialog are hidden. While WintrChess is
-open a Bort bar sits in the bottom-left corner with a Bort-themed **âœ•** (exit
-the analysis) and **â† Chess.com** button, both returning to chess.com. If no
-PGN can be found, nothing happens; the â€œOpen WintrChessâ€ button opens the page
-without a PGN.
+Clicking "Analyze game" (or "Game Review") after a game hooks the click, finds
+the PGN on the page (Share -> PGN, or captures one the site copies to the
+clipboard), copies it and opens the bundled **local WintrChess** build in the
+Bort window itself (no second window). The page is the real WintrChess
+analysis page (GPL-3.0, see `wintr/licenses/`), hosted locally: Stockfish 19
+runs in local WASM workers, classifications and the report are computed
+in-browser, and nothing is uploaded. It is Bort-themed - navy/violet surfaces,
+the Bort Chess Analysis logo instead of the WintrChess wordmark, no ad
+containers anywhere - and the board uses your Bort settings board texture and
+piece set, auto-flipped so your Chess.com pieces start at the bottom when you
+play Black. The shell serves it from a loopback-only HTTP server on
+127.0.0.1 (ephemeral port), with the PGN in the URL fragment. The review's
+back controls return to the exact chess.com page the review was launched
+from. If no PGN can be found, nothing happens; the "Open WintrChess" button
+opens the page without a PGN, where a game can be pasted instead.
 
 ## How it works
 

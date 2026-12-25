@@ -18,6 +18,8 @@ Dev override:     set CHESSCOM_URL, or pass a URL as argv[1]
 
 import base64
 import ctypes
+import functools
+import http.server
 import json
 import os
 import re
@@ -28,20 +30,26 @@ import tempfile
 import threading
 import time
 import webbrowser
-from urllib.parse import urlparse
+from urllib.parse import quote, unquote, urlparse
 
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.16"
+VERSION = "2.4.17"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
 DEFAULT_URL = "https://www.chess.com/"
 INSTALL_DIR_NAME = "ChessCom"
-# Game review site the "Analyze game" action hands the PGN to. WintrChess shows
-# Brilliant/Blunder labels and finishes the review in seconds.
-ANALYSIS_URL = "https://wintrchess.com/analysis"
+# The "Analyze game" action opens the bundled local WintrChess build (see the
+# wintr/ folder, GPL-3.0): the real WintrChess analysis page and report,
+# running entirely on this machine with Stockfish 19 in local WASM workers,
+# Bort-themed (its logo is replaced by the Bort Chess Analysis logo), with
+# the board texture and piece set from the Bort settings. It is served from
+# a loopback-only HTTP server so the engine workers and theme assets load
+# as same-origin resources; the PGN travels in the URL fragment.
+REVIEW_DEFAULT_BOARD = "lichess_purple"
+REVIEW_DEFAULT_PIECE = "classic"
 
 # Bort surface overrides: chess.com's grey page/panels -> Bort navy. Injected as
 # early as possible (document created) so there is no flash of the grey theme.
@@ -1853,7 +1861,7 @@ CLIENT_JS = r"""
   });
   root.getElementById('btn-fullscreen').addEventListener('click', function () { api('chess_toggle_fullscreen'); });
   root.getElementById('btn-quit').addEventListener('click', function () { api('chess_quit'); });
-  root.getElementById('btn-analysis').addEventListener('click', function () { api('chess_analyze_pgn', ['']); });
+  root.getElementById('btn-analysis').addEventListener('click', function () { api('chess_analyze_pgn', ['', 'white']); });
   root.getElementById('btn-toast').addEventListener('click', function () { api('chess_test_notification'); });
   var sAutostart = root.getElementById('set-autostart');
   var sKeepWake = root.getElementById('set-keepawake');
@@ -1913,6 +1921,31 @@ CLIENT_JS = r"""
   // copy it, open WintrChess and start the review there.
   var pendingPgn = '';
   var pendingPgnAt = 0;
+
+  function currentUsername() {
+    var sels = [
+      'a.profile-avatar[href^="/member/"]',
+      'a.cc-user-username-component[href^="/member/"]',
+      'a[class*="avatar"][href^="/member/"]'
+    ];
+    for (var s = 0; s < sels.length; s++) {
+      var el = document.querySelector(sels[s]);
+      if (!el) continue;
+      var m = /\/member\/([^/?#]+)/.exec(el.getAttribute('href') || '');
+      if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+    }
+    return '';
+  }
+
+  // The local review flips the board so the logged-in user's pieces start
+  // at the bottom when the user plays Black in this game.
+  function orientationFor(pgn) {
+    var user = currentUsername().toLowerCase();
+    if (!user) return 'white';
+    var black = /\[Black\s+"([^"]*)"\]/.exec(String(pgn || ''));
+    if (black && black[1].trim().toLowerCase() === user) return 'black';
+    return 'white';
+  }
 
   function looksLikePgn(text) {
     text = String(text || '');
@@ -2081,7 +2114,7 @@ CLIENT_JS = r"""
       if (pgn) {
         pendingPgn = '';
         pendingPgnAt = 0;
-        api('chess_analyze_pgn', [pgn]);
+        api('chess_analyze_pgn', [pgn, orientationFor(pgn)]);
       } else if (review) {
         window.location.href = review.href;
       } else {
@@ -2323,67 +2356,139 @@ WINTR_AD_CSS = (
     "footer.DN93ILK3MrekfPh0mMbl{display:none !important;}"
 )
 
-# Fills WintrChess's PGN box and starts the review. %PGN% is replaced with a JSON string.
-WINTR_INJECT_JS = r"""
-(function () {
-  var pgn = %PGN%;
-  var want = String(pgn || '').trim();
-  // WintrChess swaps the PGN box for the report in place (URL stays /analysis).
-  var buttons = document.querySelectorAll('button');
-  var report = false, i;
-  for (i = 0; i < buttons.length; i++) {
-    if ((buttons[i].textContent || '').replace(/\s+/g, ' ').trim() === 'Report') { report = true; }
-  }
-  var text = document.body ? (document.body.innerText || '') : '';
-  if (report || /Accuracies|Solving the CAPTCHA|Evaluating/.test(text)) { return 'submitted'; }
-  // A fresh profile can show WintrChess's Google consent dialog over the form.
-  var consent = document.querySelector('.fc-cta-do-not-consent, .fc-cta-consent');
-  if (consent) { consent.click(); }
-  var area = document.querySelector('textarea[data-bort-pgn]');
-  if (!area) {
-    var areas = document.querySelectorAll('textarea');
-    for (i = 0; i < areas.length; i++) {
-      if (/pgn/i.test(areas[i].placeholder || '') || areas.length === 1) {
-        area = areas[i];
-        area.dataset.bortPgn = '1';  // only ever touch this element
-        break;
-      }
-    }
-  }
-  if (!area) { return 'no-input'; }
-  if (area.value.trim() !== want) {
-    var setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
-    setter.call(area, pgn);
-    area.dispatchEvent(new Event('input', { bubbles: true }));
-    area.dispatchEvent(new Event('change', { bubbles: true }));
-    area.dataset.bortClicked = '';
-  }
-  if (area.value.trim() !== want) { return 'set-failed'; }
-  var now = Date.now();
-  if (area.dataset.bortClicked && now - parseInt(area.dataset.bortClickedAt || '0', 10) > 5000) {
-    area.dataset.bortClicked = '';
-  }
-  var clicks = parseInt(area.dataset.bortClicks || '0', 10);
-  if (!area.dataset.bortClicked && clicks < 3) {
-    area.dataset.bortClicked = '1';
-    area.dataset.bortClickedAt = String(now);
-    area.dataset.bortClicks = String(clicks + 1);
-    setTimeout(function () {
-      if (!area.isConnected) { return; }
-      var btns = document.querySelectorAll('button');
-      for (var j = 0; j < btns.length; j++) {
-        var label = (btns[j].textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-        if ((label === 'analyse' || label === 'analyze') && !btns[j].disabled) {
-          btns[j].click();
-          return;
-        }
-      }
-      area.dataset.bortClicked = '';
-    }, 500);
-  }
-  return 'filled';
-})()
-"""
+# --- Local WintrChess server -------------------------------------------------
+# Serves the bundled wintr/ build on 127.0.0.1 with an ephemeral port:
+# /analysis is the app shell, everything else is static files, and
+# /boards/<key>.webp + /pieces/<set>/<code>.webp come from the bundled Bort
+# theme assets so the review board uses the user's Bort settings.
+
+_review_server = None
+_review_origin = ""
+
+
+class _ReviewRequestHandler(http.server.SimpleHTTPRequestHandler):
+    """Serves wintr/ at /, the analysis shell at /analysis, plus theme assets."""
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        if path.rstrip("/") == "/analysis":
+            target = os.path.join(self.directory, "apps", "features", "analysis.html")
+            try:
+                with open(target, "rb") as handle:
+                    data = handle.read()
+            except OSError:
+                self.send_error(404)
+                return
+            body = data.replace(b'src="../../analysis.bundle.js"', b'src="/analysis.bundle.js"')
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path.startswith("/boards/") or path.startswith("/pieces/"):
+            rel = path.lstrip("/")
+            base = resource(rel.split("/", 1)[0])
+            target = os.path.normpath(os.path.join(base, *rel.split("/")[1:]))
+            if os.path.commonpath([target, base]) != os.path.normpath(base) or not os.path.isfile(target):
+                self.send_error(404)
+                return
+            try:
+                with open(target, "rb") as handle:
+                    data = handle.read()
+            except OSError:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/webp")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if path == "/favicon.ico":
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        super().do_GET()
+
+    def guess_type(self, path, *args):
+        if path.endswith(".wasm"):
+            return "application/wasm"
+        return super().guess_type(path, *args)
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def log_message(self, fmt, *args):
+        pass
+
+
+def _start_review_server():
+    """Start (once) the loopback review server; returns its origin or ''."""
+    global _review_server, _review_origin
+    if _review_server is not None:
+        return _review_origin
+    try:
+        review_dir = resource("wintr")
+        if not os.path.isdir(review_dir):
+            return ""
+        handler = functools.partial(_ReviewRequestHandler, directory=review_dir)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server.daemon_threads = True
+        thread = threading.Thread(target=server.serve_forever, daemon=True, name="bort-review-server")
+        thread.start()
+        _review_server = server
+        _review_origin = "http://127.0.0.1:%d" % server.server_address[1]
+    except Exception:
+        _review_server = None
+        _review_origin = ""
+    return _review_origin
+
+
+def _is_review_url(url):
+    text = str(url or "")
+    if _review_origin and text.split("#", 1)[0].rstrip("/") == _review_origin:
+        return True
+    parsed = urlparse(text)
+    return (parsed.hostname or "").lower() == "127.0.0.1" and parsed.path in ("", "/", "/analysis", "/index.html") and bool(_review_origin)
+
+
+def _review_theme():
+    """(board key, piece key, piece scale) for the review board from settings."""
+    board_name = str(_settings.get("board_theme") or "Default")
+    piece_name = str(_settings.get("piece_theme") or "Default")
+    board_key = _BOARD_BY_NAME.get(board_name.lower()) if board_name != "Default" else None
+    piece_key = _PIECE_BY_NAME.get(piece_name.lower()) if piece_name != "Default" else None
+    scale = 1.0
+    metrics = PIECE_METRICS.get(piece_name) if piece_name != "Default" else None
+    if metrics and metrics.get("scale"):
+        try:
+            scale = float(metrics["scale"])
+        except (TypeError, ValueError):
+            scale = 1.0
+    return board_key or REVIEW_DEFAULT_BOARD, piece_key or REVIEW_DEFAULT_PIECE, scale
+
+
+def _review_url(pgn, flip="white"):
+    """Local WintrChess URL carrying the PGN, orientation and Bort theme."""
+    flip = "black" if str(flip or "").lower() == "black" else "white"
+    board_key, piece_key, scale = _review_theme()
+    params = ("flip=%s&board=%s&piece=%s&pscale=%s"
+              % (flip, quote(board_key), quote(piece_key), scale))
+    if pgn:
+        frag = base64.urlsafe_b64encode(str(pgn).encode("utf-8")).decode("ascii").rstrip("=")
+        params = "pgn=" + frag + "&" + params
+    origin = _start_review_server()
+    if origin:
+        return origin + "/analysis#" + params
+    page = resource(os.path.join("wintr", "apps", "features", "analysis.html"))
+    return "file:///" + page.replace("\\", "/") + "#" + params
+
 
 # Floating Bort-themed controls + ad-free styling shown when WintrChess is open
 # in the window. %ANALYSIS_AD_CSS% is replaced with a JSON string.
@@ -2421,7 +2526,7 @@ BACK_JS = r"""
     '</style>' +
     '<div class="bar">' +
       '<div class="mark"><span>\u265e</span></div>' +
-      '<span class="label">Bort Chess \u00b7 WintrChess</span>' +
+      '<span class="label">Bort Chess \u00b7 Analysis</span>' +
       '<button id="back" title="Go back to Chess.com">\u2190 Chess.com</button>' +
       '<button id="exit" title="Exit the analysis">\u2715</button>' +
     '</div>';
@@ -2434,7 +2539,6 @@ BACK_JS = r"""
 })()
 """
 
-_pending_pgn = ""
 _last_chesscom_url = DEFAULT_URL
 
 
@@ -2443,45 +2547,23 @@ def _is_chesscom_url(url):
     return host == "chess.com" or host.endswith(".chess.com")
 
 
-def _inject_pgn(window, pgn):
-    if window is None:
-        return
-    script = WINTR_INJECT_JS.replace("%PGN%", json.dumps(pgn))
-    deadline = time.time() + 50
-    stable = 0
-    while time.time() < deadline:
-        try:
-            status = window.evaluate_js(script)
-        except Exception:
-            status = None
-        if status == "submitted":
-            return
-        if status == "filled":
-            stable += 1
-            if stable >= 6:
-                return
-        else:
-            stable = 0
-        time.sleep(1.0)
-
-
 def _back_js():
     return BACK_JS.replace("%ANALYSIS_AD_CSS%", json.dumps(WINTR_AD_CSS))
 
 
-def chess_analyze_pgn(pgn):
+def chess_analyze_pgn(pgn, flip="white"):
     """Exposed to JS as window.pywebview.api.chess_analyze_pgn.
 
-    Copies the PGN to the clipboard, opens WintrChess in the Bort window itself
-    and starts the review once the page is ready.
+    Copies the PGN to the clipboard and opens the local WintrChess review
+    (Stockfish 19, fully offline) in the Bort window itself, flipped so the
+    logged-in user's pieces start at the bottom.
     """
-    global _pending_pgn, _last_chesscom_url
+    global _last_chesscom_url
     pgn = str(pgn or "").strip()
     if pgn:
         _copy_text(pgn)
         _record_pgn(pgn)
-    _pending_pgn = pgn
-    # Remember the exact chess.com page (archive, game, ...) so the analysis
+    # Remember the exact chess.com page (archive, game, ...) so the review
     # view's "Chess.com" button returns there instead of the homepage.
     try:
         current = str(_window.get_current_url() or "")
@@ -2489,10 +2571,11 @@ def chess_analyze_pgn(pgn):
         current = ""
     if _is_chesscom_url(current):
         _last_chesscom_url = current
+    url = _review_url(pgn, flip)
     try:
-        _window.load_url(ANALYSIS_URL)
+        _window.load_url(url)
     except Exception:
-        webbrowser.open(ANALYSIS_URL)
+        webbrowser.open(url)
     return True
 
 
@@ -3023,7 +3106,7 @@ def _boot(url):
 
 
 def _on_loaded():
-    global _pending_pgn, _last_chesscom_url
+    global _last_chesscom_url
     url = ""
     try:
         url = str(_window.get_current_url() or "")
@@ -3032,15 +3115,14 @@ def _on_loaded():
     host = (urlparse(url).hostname or "").lower()
     if _is_chesscom_url(url):
         _last_chesscom_url = url
-    if host == "wintrchess.com" or host.endswith(".wintrchess.com"):
-        # Analysis view: Bort exit controls, ad-free styling + start the review.
+    if _is_review_url(url):
+        # Local WintrChess review: floating Bort exit controls only (the
+        # page autostarts from the URL hash; the chess.com bridge/client
+        # must not run here).
         try:
             _window.evaluate_js(_back_js())
         except Exception:
             pass
-        if _pending_pgn:
-            pgn, _pending_pgn = _pending_pgn, ""
-            threading.Thread(target=_inject_pgn, args=(_window, pgn), daemon=True).start()
         return
     try:
         _window.evaluate_js(BRIDGE_JS)
@@ -3058,6 +3140,9 @@ def main():
     # attributed to the installed app entry.
     set_app_user_model_id(AUMID)
     _load_settings()
+
+    # Start the loopback review server up front so "Analyze game" is instant.
+    _start_review_server()
 
     url = os.environ.get("CHESSCOM_URL", DEFAULT_URL).strip() or DEFAULT_URL
     if len(sys.argv) > 1 and sys.argv[1].startswith("http"):
