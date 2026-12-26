@@ -35,7 +35,7 @@ from urllib.parse import quote, unquote, urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.26"
+VERSION = "2.4.27"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -1368,9 +1368,8 @@ CLIENT_JS = r"""
     '.tile .board-preview{width:100%;height:100%}' +
     '.tile:hover{border-color:rgba(170,126,255,.5)}' +
     '.tile.selected{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}' +
-    '.tile .fav{position:absolute;top:4px;left:50%;width:19px;height:19px;border-radius:6px;display:grid;place-items:center;' +
-      'transform:translateX(-50%);font-size:12px;line-height:1;color:#6d668a;background:rgba(9,8,23,.6);cursor:pointer;user-select:none;' +
-      'z-index:2}' +
+    '.tile .fav{position:absolute;top:2px;right:2px;width:19px;height:19px;border-radius:6px;display:grid;place-items:center;' +
+      'font-size:12px;line-height:1;color:#6d668a;background:rgba(9,8,23,.6);cursor:pointer;user-select:none}' +
     '.tile .fav:hover{color:#e6d9ff}' +
     '.tile .fav.on{color:#ffcf4d}' +
     '.searchbar{width:100%;background:#0b1121;color:#f7f4ff;border:1px solid rgba(159,119,255,.19);border-radius:8px;' +
