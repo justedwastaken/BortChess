@@ -1,6 +1,31 @@
 (function () {
   'use strict';
 
+  // ---- Loading screen: hide chess.com's theme until Bort is painted --------
+  (function () {
+    var css = [
+      '#bort-loading{position:fixed;inset:0;z-index:2147483647;background:#090817;' +
+        'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
+        'gap:12px;font-family:"Segoe UI",system-ui,sans-serif;color:#f7f4ff}',
+      '#bort-loading .mark{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;' +
+        'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);' +
+        'border:1px solid rgba(159,119,255,.35)}',
+      '#bort-loading .mark span{font-family:"Segoe UI Symbol",sans-serif;font-size:22px;' +
+        'background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;' +
+        'background-clip:text;color:transparent}',
+      '#bort-loading .text{font-weight:700;font-size:15px;letter-spacing:.06em}'
+    ].join('');
+    var style = document.createElement('style');
+    style.id = 'bort-loading-css';
+    style.textContent = css;
+    (document.head || document.documentElement).appendChild(style);
+    var host = document.createElement('div');
+    host.id = 'bort-loading';
+    host.innerHTML = '<div class="mark"><span>\u265e</span></div>' +
+      '<div class="text">Bort Chess</div>';
+    (document.body || document.documentElement).appendChild(host);
+  })();
+
   // ---- Bort surfaces: chess.com greys -> Bort navy -------------------------
   var SURFACE_CSS = [
     ':root, body {',
@@ -14,7 +39,9 @@
     '  --color-green-500: #4a39c4 !important;',
     '}',
     'body { background-color: #090817 !important; }',
-    '.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }'
+    '.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }',
+    ':is(wc-chess-board, chess-board, .board) .coordinate-light, :is(wc-chess-board, chess-board, .board) .coordinate-dark { z-index: 50 !important; position: relative !important; pointer-events: none !important; }',
+    ':is(wc-chess-board, chess-board, .board) .piece { z-index: 10 !important; }'
   ].join('\n');
 
   var USER_CSS = ":is([class*='user-username'], [class*='user-rating'], [class*='user-block']) { background-color: #241a4a !important; color: #f7f4ff !important; }" +
@@ -255,7 +282,7 @@
   }
 
   // ---- Themes ---------------------------------------------------------------
-  var settings = { adblock: true, board: '', piece: '' };
+  var settings = { adblock: true, board: '', piece: '', analysis: true };
 
   function applyBoard(name) {
     var el = document.getElementById('bort-board');
@@ -320,6 +347,9 @@
   inject('bort-users', USER_CSS);
   inject('bort-ads', AD_CSS);
 
+  var bortLoading = document.getElementById('bort-loading');
+  if (bortLoading && bortLoading.parentNode) { bortLoading.parentNode.removeChild(bortLoading); }
+
   chrome.storage.sync.get(settings).then(function (stored) {
     settings = Object.assign(settings, stored || {});
     if (settings.adblock) { inject('bort-ads', AD_CSS); } else { var earlyAds = document.getElementById('bort-ads'); if (earlyAds) { earlyAds.remove(); } }
@@ -342,6 +372,7 @@
         if (adStyle) { adStyle.remove(); }
       }
     }
+    if (changes.analysis !== undefined) { settings.analysis = !!changes.analysis.newValue; }
   });
 
   setInterval(function () {
@@ -355,6 +386,8 @@
     brand();
     if (!document.getElementById('bort-board') && settings.board) { applyBoard(settings.board); }
     if (!document.getElementById('bort-pieces') && settings.piece) { applyPiece(settings.piece); }
+    var bortLoading = document.getElementById('bort-loading');
+    if (bortLoading && bortLoading.parentNode) { bortLoading.parentNode.removeChild(bortLoading); }
   }, 3000);
   // Clock/turn highlights change between ticks: keep timer text readable 24/7.
   setInterval(fixClockContrast, 300);
@@ -522,6 +555,7 @@
   function startAnalysis(pgn) {
     pgn = String(pgn || '').trim();
     if (!pgn) { return false; }
+    if (!settings.analysis) { return false; }
     copyText(pgn);
     var flip = orientationFor(pgn);
     chrome.storage.sync.get({ board: '', piece: '' }).then(function (stored) {
@@ -572,10 +606,15 @@
       '#fab{width:46px;height:46px;border-radius:12px;border:1px solid rgba(159,119,255,.35);cursor:pointer;' +
         'background:linear-gradient(120deg,#873ee0,#5849d9);color:#fff;font-size:24px;line-height:1;' +
         'box-shadow:0 6px 22px rgba(111,57,216,.45);font-family:"Segoe UI Symbol","Segoe UI",sans-serif}' +
-      '#panel{position:absolute;right:0;bottom:56px;width:375px;max-height:calc(100vh - 140px);overflow:auto;' +
+      '#panel{position:absolute;right:0;bottom:56px;width:375px;min-width:260px;max-width:600px;max-height:calc(100vh - 140px);overflow:auto;' +
         'background:linear-gradient(145deg,rgba(27,23,55,.98),rgba(16,15,36,.99));color:#f7f4ff;' +
         'border:1px solid rgba(159,119,255,.19);border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.6);padding:17px;' +
-        'font:15px "Segoe UI",system-ui,sans-serif}' +
+        'font:15px "Segoe UI",system-ui,sans-serif;resize:horizontal}' +
+      '.panel-resize{position:absolute;left:-7px;top:0;bottom:0;width:14px;cursor:ew-resize;z-index:1;' +
+        'background:rgba(159,119,255,.15);border-left:1px solid rgba(159,119,255,.35)}' +
+      '.panel-resize:hover{background:rgba(170,126,255,.35)}' +
+      '.board-preview{width:120px;aspect-ratio:1;background-size:cover;background-position:center;background-repeat:no-repeat}' +
+      '.tile .board-preview{width:100%;height:100%}' +
       '[hidden]{display:none!important}' +
       '.head{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(159,119,255,.19)}' +
       '.logo{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:20px;flex:none;' +
@@ -610,6 +649,7 @@
       '</style>' +
       '<button id="fab" title="Bort Chess settings">\u265e</button>' +
       '<div id="panel" hidden>' +
+        '<div class="panel-resize" id="panel-resize"></div>' +
         '<div class="head"><div class="logo"><span>\u265e</span></div>' +
           '<div><div class="t1">Bort Chess</div><div class="t2">Client settings</div></div>' +
           '<button id="close">\u00d7</button></div>' +
@@ -628,6 +668,8 @@
         '<textarea id="set-custom-css" placeholder=".selector { color: red; }" style="width:100%;height:52px;background:#0b1121;' +
           'color:#f7f4ff;border:1px solid rgba(159,119,255,.19);border-radius:8px;padding:6px;' +
           'font:11px Consolas,monospace;resize:vertical"></textarea>' +
+        '<div class="section">Analysis</div>' +
+        '<label class="row">Enable analysis <input type="checkbox" class="switch" id="set-analysis-enabled"></label>' +
         '<div class="foot">Bort Chess - browser extension</div>' +
       '</div>';
     document.documentElement.appendChild(host);
@@ -636,18 +678,48 @@
     shadow.getElementById('fab').addEventListener('click', function () { panel.hidden = !panel.hidden; });
     shadow.getElementById('close').addEventListener('click', function () { panel.hidden = true; });
 
+    // ---- Resizable settings panel -----------------------------------------
+    var panelResize = shadow.getElementById('panel-resize');
+    var panelWidth = 375;
+    var resizing = false;
+    if (panelResize) {
+      panelResize.addEventListener('mousedown', function (e) {
+        resizing = true;
+        var startX = e.clientX;
+        var startWidth = panel.offsetWidth;
+        var move = function (ev) {
+          if (!resizing) { return; }
+          var w = startWidth + (startX - ev.clientX);
+          w = Math.max(260, Math.min(600, w));
+          panel.style.width = w + 'px';
+          panelWidth = w;
+        };
+        var up = function () { resizing = false; window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+        window.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', up);
+      });
+    }
+
     var adSwitch = shadow.getElementById('set-adblock');
     var boardFavs = [];
     var pieceFavs = [];
 
-    chrome.storage.sync.get({ adblock: true, board: '', piece: '', boardFavs: [], pieceFavs: [] }).then(function (stored) {
+    chrome.storage.sync.get({ adblock: true, board: '', piece: '', boardFavs: [], pieceFavs: [], analysis: true }).then(function (stored) {
       adSwitch.checked = !!stored.adblock;
       boardFavs = Array.isArray(stored.boardFavs) ? stored.boardFavs.slice() : [];
       pieceFavs = Array.isArray(stored.pieceFavs) ? stored.pieceFavs.slice() : [];
+      var analysisSwitch = shadow.getElementById('set-analysis-enabled');
+      if (analysisSwitch) { analysisSwitch.checked = stored.analysis !== false; }
       rebuildBoardGrid();
       rebuildPieceGrid();
     });
     adSwitch.addEventListener('change', function () { chrome.storage.sync.set({ adblock: adSwitch.checked }); });
+    var analysisSwitch = shadow.getElementById('set-analysis-enabled');
+    if (analysisSwitch) {
+      analysisSwitch.addEventListener('change', function () {
+        chrome.storage.sync.set({ analysis: analysisSwitch.checked });
+      });
+    }
 
     function mark(grid, value) {
       if (!grid) { return; }
@@ -657,7 +729,7 @@
       }
     }
 
-    function fillGrid(grid, items, onPick, makeSrc, favKind, favList, searchInput, currentValue) {
+    function fillGrid(grid, items, onPick, makeSrc, favKind, favList, searchInput, currentValue, boardPreview) {
       if (!grid) { return; }
       var query = (searchInput && searchInput.value || '').trim().toLowerCase();
       var shown = items.filter(function (item) {
@@ -688,7 +760,7 @@
             var payload = {};
             payload[favKind === 'board' ? 'boardFavs' : 'pieceFavs'] = favList.slice();
             chrome.storage.sync.set(payload);
-            fillGrid(grid, items, onPick, makeSrc, favKind, favList, searchInput, currentValue);
+            fillGrid(grid, items, onPick, makeSrc, favKind, favList, searchInput, currentValue, boardPreview);
           });
           tile.appendChild(star);
         }
@@ -697,10 +769,20 @@
       }
       if (!query || 'default'.indexOf(query) !== -1) { add('', 'Default', null); }
       shown.forEach(function (item) {
-        var img = document.createElement('img');
-        img.loading = 'lazy';
-        img.src = makeSrc(item.value);
-        add(item.value, item.label, img);
+        var node;
+        if (boardPreview) {
+          node = document.createElement('div');
+          node.className = 'board-preview';
+          node.style.backgroundImage = 'url("' + makeSrc(item.value) + '")';
+          node.setAttribute('role', 'img');
+          node.setAttribute('aria-label', label);
+        } else {
+          var img = document.createElement('img');
+          img.loading = 'lazy';
+          img.src = makeSrc(item.value);
+          node = img;
+        }
+        add(item.value, item.label, node);
       });
       mark(grid, currentValue);
     }
@@ -714,7 +796,7 @@
         currentBoard = value;
         chrome.storage.sync.set({ board: value });
       }, function (value) { return chrome.runtime.getURL('boards/' + value); },
-        'board', boardFavs, boardSearch, currentBoard);
+        'board', boardFavs, boardSearch, currentBoard, true);
     }
 
     function rebuildPieceGrid() {

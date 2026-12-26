@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bort Chess",
-  "version": "2.3.5",
+  "version": "2.3.8",
   "description": "Bort-themed enhancements for chess.com: ad blocking, board and piece themes, and one-click local WintrChess analysis (Stockfish 19).",
   "permissions": [
     "storage",

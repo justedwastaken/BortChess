@@ -35,7 +35,7 @@ from urllib.parse import quote, unquote, urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.22"
+VERSION = "2.4.25"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -639,6 +639,31 @@ CLIENT_JS = r"""
   'use strict';
   var VERSION = '%VERSION%';
 
+  // ---- Loading screen: hide chess.com's theme until Bort is painted --------
+  (function () {
+    var css = [
+      '#bort-loading{position:fixed;inset:0;z-index:2147483647;background:#090817;' +
+        'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
+        'gap:12px;font-family:"Segoe UI",system-ui,sans-serif;color:#f7f4ff}',
+      '#bort-loading .mark{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;' +
+        'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);' +
+        'border:1px solid rgba(159,119,255,.35)}',
+      '#bort-loading .mark span{font-family:"Segoe UI Symbol",sans-serif;font-size:22px;' +
+        'background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;' +
+        'background-clip:text;color:transparent}',
+      '#bort-loading .text{font-weight:700;font-size:15px;letter-spacing:.06em}'
+    ].join('');
+    var style = document.createElement('style');
+    style.id = 'bort-loading-css';
+    style.textContent = css;
+    (document.head || document.documentElement).appendChild(style);
+    var host = document.createElement('div');
+    host.id = 'bort-loading';
+    host.innerHTML = '<div class="mark"><span>\u265e</span></div>' +
+      '<div class="text">Bort Chess</div>';
+    (document.body || document.documentElement).appendChild(host);
+  })();
+
   var AD_CSS = [
     '#leaderboard-atf-ad,#medium-rectangle-atf-ad,#medium-rectangle-btf-ad,',
     '#rectangle-1,#rectangle-2,#report-ad-modal,',
@@ -915,6 +940,8 @@ CLIENT_JS = r"""
   injectStyle('bort-users', USER_CSS);
   fixClockContrast();
   hideUpsells();
+  var bortLoading = document.getElementById('bort-loading');
+  if (bortLoading && bortLoading.parentNode) { bortLoading.parentNode.removeChild(bortLoading); }
 
   // Apply a chess.com board texture locally. The board is painted as one
   // background image, so the bundled texture simply replaces it; pieces,
@@ -1129,8 +1156,9 @@ CLIENT_JS = r"""
           '  --theme-board-style-coordinate-color-light: ' + onDark + ' !important;',
           '  --theme-board-style-coordinate-color-dark: ' + onLight + ' !important;',
           '}',
-          ':is(wc-chess-board, chess-board, .board) .coordinate-light { fill: ' + onLight + ' !important; }',
-          ':is(wc-chess-board, chess-board, .board) .coordinate-dark { fill: ' + onDark + ' !important; }'
+          ':is(wc-chess-board, chess-board, .board) .coordinate-light { fill: ' + onLight + ' !important; z-index: 50 !important; position: relative !important; pointer-events: none !important; }',
+          ':is(wc-chess-board, chess-board, .board) .coordinate-dark { fill: ' + onDark + ' !important; z-index: 50 !important; position: relative !important; pointer-events: none !important; }',
+          ':is(wc-chess-board, chess-board, .board) .piece { z-index: 10 !important; }'
         ].join('\n');
         boardCssCache[requested] = style.textContent;
         updateBoardUi();
@@ -1301,11 +1329,14 @@ CLIENT_JS = r"""
       'display:flex;align-items:center;justify-content:center;transition:transform .15s,box-shadow .15s;' +
       'font-family:"Segoe UI Symbol","Segoe UI",sans-serif}' +
     '#fab:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 10px 30px rgba(143,78,255,.55),inset 0 1px rgba(255,255,255,.2)}' +
-    '#panel{position:absolute;right:0;bottom:56px;width:375px;max-height:calc(100vh - 140px);overflow:auto;' +
+    '#panel{position:absolute;right:0;bottom:56px;width:375px;min-width:260px;max-width:600px;max-height:calc(100vh - 140px);overflow:auto;' +
       'background:linear-gradient(145deg,rgba(27,23,55,.97),rgba(16,15,36,.98));color:#f7f4ff;' +
       'border:1px solid rgba(159,119,255,.19);border-radius:14px;' +
       'box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 40px rgba(119,57,218,.14);padding:17px;' +
-      'font-family:"Segoe UI",system-ui,sans-serif;font-size:15px}' +
+      'font-family:"Segoe UI",system-ui,sans-serif;font-size:15px;resize:horizontal}' +
+    '.panel-resize{position:absolute;left:-7px;top:0;bottom:0;width:14px;cursor:ew-resize;z-index:1;' +
+      'background:rgba(159,119,255,.15);border-left:1px solid rgba(159,119,255,.35)}' +
+    '.panel-resize:hover{background:rgba(170,126,255,.35)}' +
     '[hidden]{display:none!important}' +
     '.head{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(159,119,255,.19);margin-bottom:4px}' +
     '.logo{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;' +
@@ -1332,7 +1363,7 @@ CLIENT_JS = r"""
     '.tile{padding:0;border:2px solid transparent;border-radius:8px;background:#0b1121;cursor:pointer;overflow:hidden;position:relative;' +
       'aspect-ratio:1;display:grid;place-items:center;font-size:17px;color:#9b96b3;font-family:"Segoe UI Symbol",sans-serif}' +
     '.tile img{width:100%;height:100%;object-fit:cover;display:block}' +
-    '.board-preview{width:120px;aspect-ratio:1;background-size:400% 400%;background-position:top left;background-repeat:no-repeat}' +
+    '.board-preview{width:120px;aspect-ratio:1;background-size:cover;background-position:center;background-repeat:no-repeat}' +
     '.tile .board-preview{width:100%;height:100%}' +
     '.tile:hover{border-color:rgba(170,126,255,.5)}' +
     '.tile.selected{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}' +
@@ -1358,6 +1389,7 @@ CLIENT_JS = r"""
     '</style>' +
     '<button id="fab" title="Bort Chess client settings (Ctrl+,)">\u265e</button>' +
     '<div id="panel" hidden>' +
+      '<div class="panel-resize" id="panel-resize"></div>' +
       '<div class="head">' +
         '<div class="logo"><span>\u265e</span></div>' +
         '<div><div class="t1">Bort Chess.com</div><div class="t2">Client settings</div></div>' +
@@ -1465,6 +1497,28 @@ CLIENT_JS = r"""
 
   var panel = root.getElementById('panel');
   var fab = root.getElementById('fab');
+  var panelResize = root.getElementById('panel-resize');
+
+  // ---- Resizable settings panel -------------------------------------------
+  var panelWidth = 375;
+  var resizing = false;
+  if (panelResize) {
+    panelResize.addEventListener('mousedown', function (e) {
+      resizing = true;
+      var startX = e.clientX;
+      var startWidth = panel.offsetWidth;
+      var move = function (ev) {
+        if (!resizing) { return; }
+        var w = startWidth + (startX - ev.clientX);
+        w = Math.max(260, Math.min(600, w));
+        panel.style.width = w + 'px';
+        panelWidth = w;
+      };
+      var up = function () { resizing = false; window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+    });
+  }
   var sAd = root.getElementById('set-adblock');
   var sNotif = root.getElementById('set-notifications');
   var sTop = root.getElementById('set-ontop');
@@ -2303,6 +2357,8 @@ CLIENT_JS = r"""
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
     if (!document.getElementById('bort-colors') && colorsChanged()) { pushColors(); }
     applyBrand();
+    var bortLoading = document.getElementById('bort-loading');
+    if (bortLoading && bortLoading.parentNode) { bortLoading.parentNode.removeChild(bortLoading); }
   }, 3000);
   // Clock/turn highlights change between ticks: keep timer text readable 24/7.
   setInterval(fixClockContrast, 300);
