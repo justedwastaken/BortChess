@@ -35,7 +35,7 @@ from urllib.parse import quote, unquote, urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.27"
+VERSION = "2.4.28"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -640,7 +640,10 @@ CLIENT_JS = r"""
   var VERSION = '%VERSION%';
 
   // ---- Loading screen: hide chess.com's theme until Bort is painted --------
+  // Injected on the blank page by _boot() before chess.com loads; if it already
+  // exists (re-injection on SPA nav) skip so we don't create duplicates.
   (function () {
+    if (document.getElementById('bort-loading')) { return; }
     var css = [
       '#bort-loading{position:fixed;inset:0;z-index:2147483647;background:#090817;' +
         'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
@@ -3384,6 +3387,33 @@ def _check_updates_async():
     threading.Thread(target=run, daemon=True).start()
 
 
+def _inject_loading_screen():
+    """Paint the Bort loading overlay on the blank page before chess.com
+    loads, so the grey chess.com theme never flashes on app start."""
+    js = r"""
+(function () {
+  var css = [
+    '#bort-loading{position:fixed;inset:0;z-index:2147483647;background:#090817;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-family:"Segoe UI",system-ui,sans-serif;color:#f7f4ff}',
+    '#bort-loading .mark{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);border:1px solid rgba(159,119,255,.35)}',
+    '#bort-loading .mark span{font-family:"Segoe UI Symbol",sans-serif;font-size:22px;background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}',
+    '#bort-loading .text{font-weight:700;font-size:15px;letter-spacing:.06em}'
+  ].join('');
+  var style = document.createElement('style');
+  style.id = 'bort-loading-css';
+  style.textContent = css;
+  (document.head || document.documentElement).appendChild(style);
+  var host = document.createElement('div');
+  host.id = 'bort-loading';
+  host.innerHTML = '<div class="mark"><span>\u265e</span></div><div class="text">Bort Chess</div>';
+  (document.body || document.documentElement).appendChild(host);
+})();
+"""
+    try:
+        _window.evaluate_js(js)
+    except Exception:
+        pass
+
+
 def _boot(url):
     """Install the ad blocker before the first real request, then navigate."""
     native = _wait_for_native()
@@ -3392,6 +3422,8 @@ def _boot(url):
         _run_on_ui(lambda: _set_zoom(_settings.get("zoom", 100)))
         if _settings.get("keep_awake"):
             _run_on_ui(lambda: _set_keep_awake(True))
+    # Paint the loading screen on the blank page before chess.com loads.
+    _inject_loading_screen()
     try:
         _window.load_url(url)
     except Exception:
