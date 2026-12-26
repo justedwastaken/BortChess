@@ -41,7 +41,8 @@
     'body { background-color: #090817 !important; }',
     '.game-preview-lazy-component, .game-preview-lazy-placeholder { background-color: #100d25 !important; }',
     ':is(wc-chess-board, chess-board, .board) .coordinate-light, :is(wc-chess-board, chess-board, .board) .coordinate-dark { z-index: 50 !important; position: relative !important; pointer-events: none !important; }',
-    ':is(wc-chess-board, chess-board, .board) .piece { z-index: 10 !important; }'
+    ':is(wc-chess-board, chess-board, .board) .piece { z-index: 10 !important; }',
+    ':is(wc-chess-board, chess-board, .board) [class*="promotion"], :is(wc-chess-board, chess-board, .board) [class*="Promotion"], .promotion-dialog, [class*="promotion-dialog"] { z-index: 100 !important; position: relative !important; }'
   ].join('\n');
 
   var USER_CSS = ":is([class*='user-username'], [class*='user-rating'], [class*='user-block']) { background-color: #241a4a !important; color: #f7f4ff !important; }" +
@@ -633,8 +634,9 @@
       '.tile img{width:100%;height:100%;object-fit:cover;display:block}' +
       '.tile.selected{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}' +
       '.tile{position:relative}' +
-      '.tile .fav{position:absolute;top:2px;right:2px;width:19px;height:19px;border-radius:6px;display:grid;place-items:center;' +
-        'font-size:12px;line-height:1;color:#6d668a;background:rgba(9,8,23,.6);cursor:pointer;user-select:none}' +
+      '.tile .fav{position:absolute;top:4px;left:50%;width:19px;height:19px;border-radius:6px;display:grid;place-items:center;' +
+        'transform:translateX(-50%);font-size:12px;line-height:1;color:#6d668a;background:rgba(9,8,23,.6);cursor:pointer;user-select:none;' +
+        'z-index:2}' +
       '.tile .fav:hover{color:#e6d9ff}' +
       '.tile .fav.on{color:#ffcf4d}' +
       '.searchbar{width:100%;background:#0b1121;color:#f7f4ff;border:1px solid rgba(159,119,255,.19);border-radius:8px;' +

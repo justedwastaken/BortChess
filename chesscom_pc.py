@@ -35,7 +35,7 @@ from urllib.parse import quote, unquote, urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.25"
+VERSION = "2.4.26"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -1158,7 +1158,8 @@ CLIENT_JS = r"""
           '}',
           ':is(wc-chess-board, chess-board, .board) .coordinate-light { fill: ' + onLight + ' !important; z-index: 50 !important; position: relative !important; pointer-events: none !important; }',
           ':is(wc-chess-board, chess-board, .board) .coordinate-dark { fill: ' + onDark + ' !important; z-index: 50 !important; position: relative !important; pointer-events: none !important; }',
-          ':is(wc-chess-board, chess-board, .board) .piece { z-index: 10 !important; }'
+          ':is(wc-chess-board, chess-board, .board) .piece { z-index: 10 !important; }',
+          ':is(wc-chess-board, chess-board, .board) [class*="promotion"], :is(wc-chess-board, chess-board, .board) [class*="Promotion"], .promotion-dialog, [class*="promotion-dialog"] { z-index: 100 !important; position: relative !important; }'
         ].join('\n');
         boardCssCache[requested] = style.textContent;
         updateBoardUi();
@@ -1367,8 +1368,9 @@ CLIENT_JS = r"""
     '.tile .board-preview{width:100%;height:100%}' +
     '.tile:hover{border-color:rgba(170,126,255,.5)}' +
     '.tile.selected{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}' +
-    '.tile .fav{position:absolute;top:2px;right:2px;width:19px;height:19px;border-radius:6px;display:grid;place-items:center;' +
-      'font-size:12px;line-height:1;color:#6d668a;background:rgba(9,8,23,.6);cursor:pointer;user-select:none}' +
+    '.tile .fav{position:absolute;top:4px;left:50%;width:19px;height:19px;border-radius:6px;display:grid;place-items:center;' +
+      'transform:translateX(-50%);font-size:12px;line-height:1;color:#6d668a;background:rgba(9,8,23,.6);cursor:pointer;user-select:none;' +
+      'z-index:2}' +
     '.tile .fav:hover{color:#e6d9ff}' +
     '.tile .fav.on{color:#ffcf4d}' +
     '.searchbar{width:100%;background:#0b1121;color:#f7f4ff;border:1px solid rgba(159,119,255,.19);border-radius:8px;' +
@@ -1677,7 +1679,6 @@ CLIENT_JS = r"""
 
   var soundUrls = {};
   var soundEnabled = false;
-
   var customSoundUrls = {};
 
   function loadSounds() {
@@ -1695,6 +1696,7 @@ CLIENT_JS = r"""
       Object.keys(sounds).forEach(function (kind) { soundUrls[kind] = sounds[kind]; });
       var label = document.getElementById('sound-set-label');
       if (label) { label.textContent = name; }
+      updateChessComSoundMute();
     });
   }
 
@@ -1720,13 +1722,23 @@ CLIENT_JS = r"""
 
   var currentSoundSet = 'Chess.com Default';
 
+  // When Bort sounds are active (a sound set other than Default, or custom
+  // sounds enabled), mute chess.com's native board audio so its move/capture
+  // check sounds don't play on top of Bort's.
+  function shouldUseBortSounds() {
+    return soundEnabled || currentSoundSet !== 'Chess.com Default';
+  }
+
+  function updateChessComSoundMute() {
+    var mute = shouldUseBortSounds();
+    document.querySelectorAll('audio').forEach(function (a) {
+      a.volume = mute ? 0 : 1;
+    });
+  }
+
   function playSound(kind) {
     var url = (soundEnabled && customSoundUrls[kind]) || soundUrls[kind];
     if (!url) { return; }
-    // chess.com plays its own move sounds; only add Bort's on top when the
-    // user picked a sound set or turned on custom sounds, so the default
-    // setup does not double up.
-    if (!soundEnabled && currentSoundSet === 'Chess.com Default') { return; }
     try { new Audio(url).play(); } catch (e) {}
   }
 
@@ -1787,6 +1799,7 @@ CLIENT_JS = r"""
     sCustomSounds.addEventListener('change', function () {
       soundEnabled = sCustomSounds.checked;
       api('chess_set_setting', ['custom_sounds', soundEnabled]);
+      updateChessComSoundMute();
     });
   }
 
@@ -1936,6 +1949,7 @@ CLIENT_JS = r"""
         if (sSiteMode) { sSiteMode.value = s.site_mode || 'auto'; }
         if (sCustomSounds) { sCustomSounds.checked = !!s.custom_sounds; soundEnabled = sCustomSounds.checked; }
         if (sSoundSet) { sSoundSet.value = s.sound_set || 'Chess.com Default'; loadSoundSet(sSoundSet.value); }
+        updateChessComSoundMute();
         if (sHideSidebar) {
           sHideSidebar.checked = !!s.hide_sidebar;
           sCoordinates.checked = s.show_coordinates !== false;
