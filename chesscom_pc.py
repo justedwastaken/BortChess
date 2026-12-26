@@ -35,7 +35,7 @@ from urllib.parse import quote, unquote, urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.21"
+VERSION = "2.4.22"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -942,7 +942,7 @@ CLIENT_JS = r"""
     api('chess_set_setting', [kind === 'board' ? 'board_favorites' : 'piece_favorites', list.slice()]);
   }
 
-  function buildGrid(grid, entries, onPick, favKind, favList, searchInput) {
+  function buildGrid(grid, entries, onPick, favKind, favList, searchInput, boardPreview) {
     if (!grid) { return; }
     var query = (searchInput && searchInput.value || '').trim().toLowerCase();
     var shown = entries.filter(function (entry) {
@@ -962,10 +962,19 @@ CLIENT_JS = r"""
       tile.dataset.name = entry.name;
       tile.title = entry.name;
       if (entry.image) {
-        var img = document.createElement('img');
-        img.src = entry.image;
-        img.alt = entry.name;
-        tile.appendChild(img);
+        if (boardPreview) {
+          var preview = document.createElement('div');
+          preview.className = 'board-preview';
+          preview.style.backgroundImage = 'url("' + entry.image + '")';
+          preview.setAttribute('role', 'img');
+          preview.setAttribute('aria-label', entry.name);
+          tile.appendChild(preview);
+        } else {
+          var img = document.createElement('img');
+          img.src = entry.image;
+          img.alt = entry.name;
+          tile.appendChild(img);
+        }
       } else if (entry.glyph) {
         tile.textContent = entry.glyph;
       } else {
@@ -1323,6 +1332,8 @@ CLIENT_JS = r"""
     '.tile{padding:0;border:2px solid transparent;border-radius:8px;background:#0b1121;cursor:pointer;overflow:hidden;position:relative;' +
       'aspect-ratio:1;display:grid;place-items:center;font-size:17px;color:#9b96b3;font-family:"Segoe UI Symbol",sans-serif}' +
     '.tile img{width:100%;height:100%;object-fit:cover;display:block}' +
+    '.board-preview{width:120px;aspect-ratio:1;background-size:400% 400%;background-position:top left;background-repeat:no-repeat}' +
+    '.tile .board-preview{width:100%;height:100%}' +
     '.tile:hover{border-color:rgba(170,126,255,.5)}' +
     '.tile.selected{border-color:#a78bfa;box-shadow:0 0 10px rgba(167,139,250,.55)}' +
     '.tile .fav{position:absolute;top:2px;right:2px;width:19px;height:19px;border-radius:6px;display:grid;place-items:center;' +
@@ -1796,7 +1807,7 @@ CLIENT_JS = r"""
     buildGrid(boardGrid, boardEntries, function (name) {
       applyBoardTheme(name);
       api('chess_set_setting', ['board_theme', name]);
-    }, 'board', boardFavs, boardSearch);
+    }, 'board', boardFavs, boardSearch, true);
     markGrid(boardGrid, boardTheme);
   }
 
