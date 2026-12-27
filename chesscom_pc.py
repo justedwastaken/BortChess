@@ -35,7 +35,7 @@ from urllib.parse import quote, unquote, urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.28"
+VERSION = "2.4.29"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -204,6 +204,7 @@ AD_HOST_SUFFIXES = (
 
 _window = None
 _core = None
+_core_ready = threading.Event()
 _settings = dict(DEFAULT_SETTINGS)
 
 
@@ -511,11 +512,37 @@ def _install_adblock(core):
         early_pieces = _early_piece_css()
         early_board = _early_board_css()
         early_extra = _early_extra_css()
+        early_loading_css = (
+            "html.bort-loading-on{overflow:hidden !important;}"
+            "#bort-loading{position:fixed;inset:0;z-index:2147483647;background:#090817;"
+            "display:flex;flex-direction:column;align-items:center;justify-content:center;"
+            "gap:12px;font-family:'Segoe UI',system-ui,sans-serif;color:#f7f4ff;}"
+            "#bort-loading .mark{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;"
+            "background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);"
+            "border:1px solid rgba(159,119,255,.35);}"
+            "#bort-loading .mark span{font-family:'Segoe UI Symbol',sans-serif;font-size:22px;"
+            "background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;"
+            "background-clip:text;color:transparent;}"
+            "#bort-loading .text{font-weight:700;font-size:15px;letter-spacing:.06em;}"
+        )
         early = (
-            "(function(){var t=null;"
-            "var obs=null;"
-            "function add(){"
-            "  function style(id,cssText){if(cssText&&!document.getElementById(id)){var e=document.createElement('style');e.id=id;e.textContent=cssText;(document.head||document.documentElement).appendChild(e);}}"
+            "(function(){"
+            "var t=null,obs=null,wait=null,booted=false;"
+            "function showLoading(){try{"
+            "  if(window.top!==window){return;}"
+            "  var h=location.hostname;"
+            "  if(h==='localhost'||h==='127.0.0.1'||h==='::1'){return;}"
+            "  if(document.getElementById('bort-loading')){return;}"
+            "  var root=document.head||document.documentElement;if(!root){return;}"
+            "  if(!document.getElementById('bort-loading-css')){var s=document.createElement('style');s.id='bort-loading-css';s.textContent=%s;root.appendChild(s);}"
+            "  document.documentElement.classList.add('bort-loading-on');"
+            "  var d=document.createElement('div');d.id='bort-loading';"
+            "  d.innerHTML='<div class=\"mark\"><span>\\u265e</span></div><div class=\"text\">Bort Chess</div>';"
+            "  (document.body||document.documentElement).appendChild(d);"
+            "}catch(e){}}"
+            "function style(id,cssText){if(cssText&&!document.getElementById(id)){var e=document.createElement('style');e.id=id;e.textContent=cssText;(document.head||document.documentElement).appendChild(e);}}"
+            "function add(){try{"
+            "  if(!document.documentElement){return;}"
             "  style('bort-surfaces',%s);style('bort-adblock-css',%s);style('bort-piece-theme',%s);style('bort-board-theme',%s);style('bort-extras',%s);"
             "  var logo=document.querySelector('.sidebar-logo-image');"
             "  if(logo&&!logo.querySelector('.bort-brand')){"
@@ -525,20 +552,30 @@ def _install_adblock(core):
             "      if(l&&!l.querySelector('.bort-brand')){l.style.visibility='';}"
             "    },10000);}"
             "  }"
-            "}"
+            "}catch(e){}}"
             "function schedule(){if(t){return;}t=setTimeout(function(){t=null;add();},250);}"
-            "add();document.addEventListener('DOMContentLoaded',add);"
-            "try{obs=new MutationObserver(function(){"
-            "  if(document.querySelector('.bort-brand')&&obs){obs.disconnect();obs=null;return;}"
-            "  schedule();"
-            "});obs.observe(document.documentElement,{childList:true,subtree:true});}catch(e){}"
+            "function boot(){if(booted||!document.documentElement){return;}booted=true;"
+            "  showLoading();add();"
+            "  document.addEventListener('DOMContentLoaded',function(){showLoading();add();});"
+            "  setTimeout(function(){var l=document.getElementById('bort-loading');if(l&&l.parentNode){l.parentNode.removeChild(l);}try{document.documentElement.classList.remove('bort-loading-on');}catch(e){}},20000);"
+            "  try{obs=new MutationObserver(function(){"
+            "    if(document.querySelector('.bort-brand')&&obs){obs.disconnect();obs=null;return;}"
+            "    schedule();"
+            "  });obs.observe(document.documentElement,{childList:true,subtree:true});}catch(e){}"
+            "}"
+            "try{wait=new MutationObserver(function(){if(document.documentElement){try{wait.disconnect();}catch(e){}boot();}});wait.observe(document,{childList:true,subtree:true});}catch(e){}"
+            "if(document.documentElement){try{if(wait){wait.disconnect();}}catch(e){}boot();}"
+            "document.addEventListener('readystatechange',boot);"
+            "document.addEventListener('DOMContentLoaded',boot);"
             "})();"
-            % (json.dumps(BORT_SURFACE_CSS), json.dumps(early_ads), json.dumps(early_pieces), json.dumps(early_board), json.dumps(early_extra))
+            % (json.dumps(early_loading_css), json.dumps(BORT_SURFACE_CSS), json.dumps(early_ads), json.dumps(early_pieces), json.dumps(early_board), json.dumps(early_extra))
         )
         core.AddScriptToExecuteOnDocumentCreatedAsync(early)
         _core = core
     except Exception:
         pass
+    finally:
+        _core_ready.set()
 
 
 # --------------------------------------------------------------------------- #
@@ -645,6 +682,7 @@ CLIENT_JS = r"""
   (function () {
     if (document.getElementById('bort-loading')) { return; }
     var css = [
+      'html.bort-loading-on{overflow:hidden !important;}',
       '#bort-loading{position:fixed;inset:0;z-index:2147483647;background:#090817;' +
         'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
         'gap:12px;font-family:"Segoe UI",system-ui,sans-serif;color:#f7f4ff}',
@@ -665,7 +703,26 @@ CLIENT_JS = r"""
     host.innerHTML = '<div class="mark"><span>\u265e</span></div>' +
       '<div class="text">Bort Chess</div>';
     (document.body || document.documentElement).appendChild(host);
+    if (document.documentElement) { document.documentElement.classList.add('bort-loading-on'); }
   })();
+
+  function removeBortLoading() {
+    var el = document.getElementById('bort-loading');
+    var hasClass = !!(document.documentElement && document.documentElement.classList.contains('bort-loading-on'));
+    if (!el && !hasClass) { return; }
+    if (document.readyState !== 'complete') {
+      if (!window.__bortLoadingWait) {
+        window.__bortLoadingWait = true;
+        window.addEventListener('load', function () {
+          window.__bortLoadingWait = false;
+          removeBortLoading();
+        });
+      }
+      return;
+    }
+    if (el && el.parentNode) { el.parentNode.removeChild(el); }
+    if (document.documentElement) { document.documentElement.classList.remove('bort-loading-on'); }
+  }
 
   var AD_CSS = [
     '#leaderboard-atf-ad,#medium-rectangle-atf-ad,#medium-rectangle-btf-ad,',
@@ -943,8 +1000,7 @@ CLIENT_JS = r"""
   injectStyle('bort-users', USER_CSS);
   fixClockContrast();
   hideUpsells();
-  var bortLoading = document.getElementById('bort-loading');
-  if (bortLoading && bortLoading.parentNode) { bortLoading.parentNode.removeChild(bortLoading); }
+  removeBortLoading();
 
   // Apply a chess.com board texture locally. The board is painted as one
   // background image, so the bundled texture simply replaces it; pieces,
@@ -1693,6 +1749,7 @@ CLIENT_JS = r"""
   function loadSoundSet(name) {
     var request = ++soundRequest;
     currentSoundSet = name || 'Chess.com Default';
+    updateChessComSoundMute();
     api('chess_get_sound_set', [name]).then(function (sounds) {
       if (!sounds || request !== soundRequest) { return; }
       Object.keys(sounds).forEach(function (kind) { soundUrls[kind] = sounds[kind]; });
@@ -1716,32 +1773,92 @@ CLIENT_JS = r"""
     });
     var preview = root.getElementById('btn-preview-sound');
     preview.addEventListener('click', function () {
-      var url = soundUrls.move;
-      if (!url) { return; }
-      try { new Audio(url).play(); } catch (e) {}
+      playBortUrl(soundUrls.move);
     });
   }
 
   var currentSoundSet = 'Chess.com Default';
+  var originalMediaPlay = null;
+  var howlerMutedByUs = false;
 
   // When Bort sounds are active (a sound set other than Default, or custom
-  // sounds enabled), mute chess.com's native board audio so its move/capture
+  // sounds enabled), silence chess.com's native board audio so its move/capture
   // check sounds don't play on top of Bort's.
   function shouldUseBortSounds() {
     return soundEnabled || currentSoundSet !== 'Chess.com Default';
   }
 
+  // Muting <audio> tags alone is not enough: chess.com creates audio lazily and
+  // may use Web Audio. Hook the playback entry points so native sounds can be
+  // suppressed while Bort's own audio still plays through the saved original.
+  try {
+    originalMediaPlay = HTMLMediaElement.prototype.play;
+    if (originalMediaPlay && !HTMLMediaElement.prototype.__bortPlayPatched) {
+      HTMLMediaElement.prototype.play = function () {
+        if (!this.__bortOwn && shouldUseBortSounds()) { return Promise.resolve(); }
+        return originalMediaPlay.apply(this, arguments);
+      };
+      HTMLMediaElement.prototype.__bortPlayPatched = true;
+    }
+  } catch (e) {}
+  try {
+    var bufferNode = window.AudioBufferSourceNode;
+    if (bufferNode && bufferNode.prototype && bufferNode.prototype.start && !bufferNode.prototype.__bortStartPatched) {
+      var originalBufferStart = bufferNode.prototype.start;
+      bufferNode.prototype.start = function () {
+        if (!this.__bortOwn && shouldUseBortSounds()) { return; }
+        return originalBufferStart.apply(this, arguments);
+      };
+      bufferNode.prototype.__bortStartPatched = true;
+    }
+  } catch (e) {}
+
   function updateChessComSoundMute() {
     var mute = shouldUseBortSounds();
-    document.querySelectorAll('audio').forEach(function (a) {
-      a.volume = mute ? 0 : 1;
-    });
+    var audios = document.querySelectorAll('audio');
+    for (var i = 0; i < audios.length; i++) {
+      var a = audios[i];
+      if (a.__bortOwn) { continue; }
+      if (mute) {
+        if (!a.__bortMutedByUs) {
+          a.__bortSavedVolume = a.volume;
+          a.__bortMutedByUs = true;
+        }
+        a.volume = 0;
+      } else if (a.__bortMutedByUs) {
+        a.volume = a.__bortSavedVolume === undefined ? 1 : a.__bortSavedVolume;
+        a.__bortMutedByUs = false;
+      }
+    }
+    try {
+      if (window.Howler && typeof window.Howler.mute === 'function') {
+        if (mute && !howlerMutedByUs) {
+          window.Howler.mute(true);
+          howlerMutedByUs = true;
+        } else if (!mute && howlerMutedByUs) {
+          window.Howler.mute(false);
+          howlerMutedByUs = false;
+        }
+      }
+    } catch (e) {}
+  }
+
+  function playBortUrl(url) {
+    if (!url) { return; }
+    try {
+      var audio = new Audio(url);
+      audio.__bortOwn = true;
+      var result = originalMediaPlay ? originalMediaPlay.call(audio) : audio.play();
+      if (result && typeof result.catch === 'function') { result.catch(function () {}); }
+    } catch (e) {}
   }
 
   function playSound(kind) {
+    // Default set with custom sounds off keeps chess.com's own sounds.
+    if (!shouldUseBortSounds()) { return; }
     var url = (soundEnabled && customSoundUrls[kind]) || soundUrls[kind];
     if (!url) { return; }
-    try { new Audio(url).play(); } catch (e) {}
+    playBortUrl(url);
   }
 
   function countBoardPieces(board) {
@@ -1792,7 +1909,7 @@ CLIENT_JS = r"""
         var reader = new FileReader();
         reader.onload = function () {
           api('chess_save_sound', [kind, reader.result]).then(function (path) {
-            if (path) { soundUrls[kind] = reader.result; input.value = ''; }
+            if (path) { customSoundUrls[kind] = reader.result; input.value = ''; }
           });
         };
         reader.readAsDataURL(file);
@@ -2373,8 +2490,7 @@ CLIENT_JS = r"""
     if (pieceTheme !== 'Default' && !document.getElementById('bort-piece-theme')) { applyPieceTheme(pieceTheme); }
     if (!document.getElementById('bort-colors') && colorsChanged()) { pushColors(); }
     applyBrand();
-    var bortLoading = document.getElementById('bort-loading');
-    if (bortLoading && bortLoading.parentNode) { bortLoading.parentNode.removeChild(bortLoading); }
+    removeBortLoading();
   }, 3000);
   // Clock/turn highlights change between ticks: keep timer text readable 24/7.
   setInterval(fixClockContrast, 300);
@@ -3392,20 +3508,27 @@ def _inject_loading_screen():
     loads, so the grey chess.com theme never flashes on app start."""
     js = r"""
 (function () {
+  if (document.getElementById('bort-loading')) { return; }
+  var root = document.head || document.documentElement;
+  if (!root) { return; }
   var css = [
+    'html.bort-loading-on{overflow:hidden !important;}',
     '#bort-loading{position:fixed;inset:0;z-index:2147483647;background:#090817;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-family:"Segoe UI",system-ui,sans-serif;color:#f7f4ff}',
     '#bort-loading .mark{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);border:1px solid rgba(159,119,255,.35)}',
     '#bort-loading .mark span{font-family:"Segoe UI Symbol",sans-serif;font-size:22px;background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}',
     '#bort-loading .text{font-weight:700;font-size:15px;letter-spacing:.06em}'
   ].join('');
-  var style = document.createElement('style');
-  style.id = 'bort-loading-css';
-  style.textContent = css;
-  (document.head || document.documentElement).appendChild(style);
+  if (!document.getElementById('bort-loading-css')) {
+    var style = document.createElement('style');
+    style.id = 'bort-loading-css';
+    style.textContent = css;
+    root.appendChild(style);
+  }
   var host = document.createElement('div');
   host.id = 'bort-loading';
   host.innerHTML = '<div class="mark"><span>\u265e</span></div><div class="text">Bort Chess</div>';
   (document.body || document.documentElement).appendChild(host);
+  if (document.documentElement) { document.documentElement.classList.add('bort-loading-on'); }
 })();
 """
     try:
@@ -3422,6 +3545,10 @@ def _boot(url):
         _run_on_ui(lambda: _set_zoom(_settings.get("zoom", 100)))
         if _settings.get("keep_awake"):
             _run_on_ui(lambda: _set_keep_awake(True))
+        # The document-created script (adblock, Bort surfaces, loading screen)
+        # is registered during WebView2 init. Wait for that hook before the
+        # first navigation so the loading screen covers chess.com from frame 0.
+        _core_ready.wait(8.0)
     # Paint the loading screen on the blank page before chess.com loads.
     _inject_loading_screen()
     try:
@@ -3447,6 +3574,11 @@ def _on_loaded():
         # must not run here).
         try:
             _window.evaluate_js(_back_js())
+            _window.evaluate_js(
+                "(function(){var l=document.getElementById('bort-loading');"
+                "if(l&&l.parentNode){l.parentNode.removeChild(l);}"
+                "try{document.documentElement.classList.remove('bort-loading-on');}catch(e){}})();"
+            )
         except Exception:
             pass
         return

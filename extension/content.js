@@ -4,6 +4,7 @@
   // ---- Loading screen: hide chess.com's theme until Bort is painted --------
   (function () {
     var css = [
+      'html.bort-loading-on{overflow:hidden !important;}',
       '#bort-loading{position:fixed;inset:0;z-index:2147483647;background:#090817;' +
         'display:flex;flex-direction:column;align-items:center;justify-content:center;' +
         'gap:12px;font-family:"Segoe UI",system-ui,sans-serif;color:#f7f4ff}',
@@ -18,13 +19,26 @@
     var style = document.createElement('style');
     style.id = 'bort-loading-css';
     style.textContent = css;
-    (document.head || document.documentElement).appendChild(style);
+    var loadingRoot = document.head || document.documentElement;
+    if (loadingRoot) { loadingRoot.appendChild(style); }
     var host = document.createElement('div');
     host.id = 'bort-loading';
     host.innerHTML = '<div class="mark"><span>\u265e</span></div>' +
       '<div class="text">Bort Chess</div>';
-    (document.body || document.documentElement).appendChild(host);
+    var loadingHost = document.body || document.documentElement;
+    if (loadingHost) { loadingHost.appendChild(host); }
+    if (document.documentElement) { document.documentElement.classList.add('bort-loading-on'); }
   })();
+
+  var bortLoadingAt = Date.now();
+  function removeBortLoading() {
+    var wait = Math.max(0, 350 - (Date.now() - bortLoadingAt));
+    setTimeout(function () {
+      var el = document.getElementById('bort-loading');
+      if (el && el.parentNode) { el.parentNode.removeChild(el); }
+      if (document.documentElement) { document.documentElement.classList.remove('bort-loading-on'); }
+    }, wait);
+  }
 
   // ---- Bort surfaces: chess.com greys -> Bort navy -------------------------
   var SURFACE_CSS = [
@@ -348,8 +362,14 @@
   inject('bort-users', USER_CSS);
   inject('bort-ads', AD_CSS);
 
-  var bortLoading = document.getElementById('bort-loading');
-  if (bortLoading && bortLoading.parentNode) { bortLoading.parentNode.removeChild(bortLoading); }
+  // Keep the loading overlay up until the page finishes loading so chess.com's
+  // grey shell never flashes; the interval below no longer tears it down early.
+  if (document.readyState === 'complete') {
+    removeBortLoading();
+  } else {
+    window.addEventListener('load', removeBortLoading);
+    setTimeout(removeBortLoading, 12000);
+  }
 
   chrome.storage.sync.get(settings).then(function (stored) {
     settings = Object.assign(settings, stored || {});
@@ -387,8 +407,6 @@
     brand();
     if (!document.getElementById('bort-board') && settings.board) { applyBoard(settings.board); }
     if (!document.getElementById('bort-pieces') && settings.piece) { applyPiece(settings.piece); }
-    var bortLoading = document.getElementById('bort-loading');
-    if (bortLoading && bortLoading.parentNode) { bortLoading.parentNode.removeChild(bortLoading); }
   }, 3000);
   // Clock/turn highlights change between ticks: keep timer text readable 24/7.
   setInterval(fixClockContrast, 300);
