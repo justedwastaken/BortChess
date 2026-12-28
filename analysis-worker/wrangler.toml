@@ -1,0 +1,11 @@
+name = "bort-analysis"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "../wintr"
+binding = "ASSETS"
+
+[[routes]]
+pattern = "analysis.bortmc.de"
+custom_domain = true
