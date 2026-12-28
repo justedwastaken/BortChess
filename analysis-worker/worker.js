@@ -1,7 +1,8 @@
 // BortChess Analysis host for analysis.bortmc.de.
-// Serves the bundled local WintrChess build (../wintr) as static assets:
+// Serves the prepared public/ assets (the bundled WintrChess build from
+// ../wintr plus ../boards and ../pieces for the hosted theme settings):
 // "/" and "/analysis" render the analysis shell, everything else (bundles,
-// engines, locales, images) is served straight from the assets binding.
+// engines, locales, images, theme assets) is served from the assets binding.
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
