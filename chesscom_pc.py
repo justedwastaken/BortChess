@@ -35,7 +35,7 @@ from urllib.parse import quote, unquote, urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.29"
+VERSION = "2.4.30"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -521,7 +521,7 @@ def _install_adblock(core):
             "background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);"
             "border:1px solid rgba(159,119,255,.35);}"
             "#bort-loading .mark span{font-family:'Segoe UI Symbol',sans-serif;font-size:22px;"
-            "background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;"
+            "background:linear-gradient(120deg,#d4a9ff,#9c5aff 55%,#6886ff);-webkit-background-clip:text;"
             "background-clip:text;color:transparent;}"
             "#bort-loading .text{font-weight:700;font-size:15px;letter-spacing:.06em;}"
         )
@@ -690,7 +690,7 @@ CLIENT_JS = r"""
         'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);' +
         'border:1px solid rgba(159,119,255,.35)}',
       '#bort-loading .mark span{font-family:"Segoe UI Symbol",sans-serif;font-size:22px;' +
-        'background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;' +
+        'background:linear-gradient(120deg,#d4a9ff,#9c5aff 55%,#6886ff);-webkit-background-clip:text;' +
         'background-clip:text;color:transparent}',
       '#bort-loading .text{font-weight:700;font-size:15px;letter-spacing:.06em}'
     ].join('');
@@ -1403,7 +1403,7 @@ CLIENT_JS = r"""
       'justify-content:center;font-size:20px;flex:none;' +
       'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);' +
       'border:1px solid rgba(159,119,255,.35);box-shadow:0 0 16px rgba(124,157,255,.25)}' +
-    '.logo span{background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}' +
+    '.logo span{background:linear-gradient(120deg,#d4a9ff,#9c5aff 55%,#6886ff);-webkit-background-clip:text;background-clip:text;color:transparent}' +
     '.t1{font-weight:700;font-size:16px;line-height:1.15}' +
     '.t2{font-size:13px;color:#9b96b3}' +
     '#close{margin-left:auto;background:transparent;border:0;color:#9b96b3;font-size:20px;cursor:pointer;line-height:1;padding:0 2px}' +
@@ -2094,10 +2094,10 @@ CLIENT_JS = r"""
         'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);' +
         'border:1px solid rgba(159,119,255,.35);box-shadow:0 0 16px rgba(124,157,255,.25);">' +
         '<span style="font-family:\'Segoe UI Symbol\',sans-serif;font-size:' + Math.round(tile * 0.62) + 'px;' +
-          'background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;">\u265e</span>' +
+          'background:linear-gradient(120deg,#d4a9ff,#9c5aff 55%,#6886ff);-webkit-background-clip:text;background-clip:text;color:transparent;">\u265e</span>' +
       '</span>' +
       '<span style="font:700 15px/1 \'Segoe UI\',system-ui,sans-serif;color:#f7f4ff;white-space:nowrap;">Bort' +
-        '<span style="background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;">Chess</span></span>' +
+        '<span style="background:linear-gradient(120deg,#d4a9ff,#9c5aff 55%,#6886ff);-webkit-background-clip:text;background-clip:text;color:transparent;">Chess</span></span>' +
     '</span>';
   }
 
@@ -2845,19 +2845,27 @@ def _review_theme():
             scale = float(metrics["scale"])
         except (TypeError, ValueError):
             scale = 1.0
-    return board_key or REVIEW_DEFAULT_BOARD, piece_key or REVIEW_DEFAULT_PIECE, scale
+    bottom = metrics.get("bottom") if metrics else None
+    return board_key or REVIEW_DEFAULT_BOARD, piece_key or REVIEW_DEFAULT_PIECE, scale, bottom
 
 
 def _review_url(pgn, flip="white"):
     """Local WintrChess URL carrying the PGN, orientation and Bort theme."""
     flip = "black" if str(flip or "").lower() == "black" else "white"
-    board_key, piece_key, scale = _review_theme()
+    board_key, piece_key, scale, bottom = _review_theme()
     sound_key = _SOUND_BY_NAME.get(
         str(_settings.get("sound_set") or "Chess.com Default").lower()
     ) or "chessdotcomdefault"
     params = ("flip=%s&board=%s&piece=%s&pscale=%s&sound=%s"
               % (flip, quote(board_key), quote(piece_key), scale,
                  quote(sound_key)))
+    if bottom:
+        # Per-piece bottom offsets (3D sets) travel like the PGN: base64url
+        # JSON in the fragment, applied by the review board per piece code.
+        encoded = base64.urlsafe_b64encode(
+            json.dumps(bottom, separators=(",", ":")).encode("utf-8")
+        ).decode("ascii").rstrip("=")
+        params += "&pmetrics=" + encoded
     if pgn:
         frag = base64.urlsafe_b64encode(str(pgn).encode("utf-8")).decode("ascii").rstrip("=")
         params = "pgn=" + frag + "&" + params
@@ -2892,7 +2900,7 @@ BACK_JS = r"""
       'font:600 12px/1 "Segoe UI",system-ui,sans-serif;color:#f7f4ff}' +
     '.mark{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:16px;' +
       'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);border:1px solid rgba(159,119,255,.35)}' +
-    '.mark span{background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}' +
+    '.mark span{background:linear-gradient(120deg,#d4a9ff,#9c5aff 55%,#6886ff);-webkit-background-clip:text;background-clip:text;color:transparent}' +
     '.label{color:#c9c2e4;margin-right:2px}' +
     '#exit{width:30px;height:30px;border-radius:9px;border:1px solid rgba(255,91,123,.4);cursor:pointer;' +
       'background:rgba(255,91,123,.12);color:#ff9aac;font-size:15px;line-height:1;display:grid;place-items:center;' +
@@ -3515,7 +3523,7 @@ def _inject_loading_screen():
     'html.bort-loading-on{overflow:hidden !important;}',
     '#bort-loading{position:fixed;inset:0;z-index:2147483647;background:#090817;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-family:"Segoe UI",system-ui,sans-serif;color:#f7f4ff}',
     '#bort-loading .mark{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);border:1px solid rgba(159,119,255,.35)}',
-    '#bort-loading .mark span{font-family:"Segoe UI Symbol",sans-serif;font-size:22px;background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}',
+    '#bort-loading .mark span{font-family:"Segoe UI Symbol",sans-serif;font-size:22px;background:linear-gradient(120deg,#d4a9ff,#9c5aff 55%,#6886ff);-webkit-background-clip:text;background-clip:text;color:transparent}',
     '#bort-loading .text{font-weight:700;font-size:15px;letter-spacing:.06em}'
   ].join('');
   if (!document.getElementById('bort-loading-css')) {

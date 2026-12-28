@@ -12,7 +12,7 @@
         'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);' +
         'border:1px solid rgba(159,119,255,.35)}',
       '#bort-loading .mark span{font-family:"Segoe UI Symbol",sans-serif;font-size:22px;' +
-        'background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;' +
+        'background:linear-gradient(120deg,#d4a9ff,#9c5aff 55%,#6886ff);-webkit-background-clip:text;' +
         'background-clip:text;color:transparent}',
       '#bort-loading .text{font-weight:700;font-size:15px;letter-spacing:.06em}'
     ].join('');
@@ -292,8 +292,8 @@
     el.innerHTML = '<span class="bort-brand" style="display:inline-flex;align-items:center;gap:9px;line-height:1;">' +
       '<span style="width:32px;height:32px;border-radius:10px;display:grid;place-items:center;' +
         'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);border:1px solid rgba(159,119,255,.35);">' +
-        '<span style="font-size:20px;background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;">\u265e</span></span>' +
-      '<span style="font:700 15px/1 Segoe UI,system-ui,sans-serif;color:#f7f4ff;">Bort<span style="background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent;">Chess</span></span></span>';
+        '<span style="font-size:20px;background:linear-gradient(120deg,#d4a9ff,#9c5aff 55%,#6886ff);-webkit-background-clip:text;background-clip:text;color:transparent;">\u265e</span></span>' +
+      '<span style="font:700 15px/1 Segoe UI,system-ui,sans-serif;color:#f7f4ff;">Bort<span style="background:linear-gradient(120deg,#d4a9ff,#9c5aff 55%,#6886ff);-webkit-background-clip:text;background-clip:text;color:transparent;">Chess</span></span></span>';
   }
 
   // ---- Themes ---------------------------------------------------------------
@@ -638,7 +638,7 @@
       '.head{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(159,119,255,.19)}' +
       '.logo{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:20px;flex:none;' +
         'background:radial-gradient(ellipse at 50% 0%,#211044,#100d25 75%);border:1px solid rgba(159,119,255,.35)}' +
-      '.logo span{background:linear-gradient(135deg,#7cc2ff,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}' +
+      '.logo span{background:linear-gradient(120deg,#d4a9ff,#9c5aff 55%,#6886ff);-webkit-background-clip:text;background-clip:text;color:transparent}' +
       '.t1{font-weight:700;font-size:16px}.t2{font-size:13px;color:#9b96b3}' +
       '#close{margin-left:auto;background:none;border:0;color:#9b96b3;font-size:20px;cursor:pointer}' +
       '.section{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#b58aff;margin:16px 0 4px;font-weight:700}' +
@@ -689,6 +689,8 @@
           'font:11px Consolas,monospace;resize:vertical"></textarea>' +
         '<div class="section">Analysis</div>' +
         '<label class="row">Enable analysis <input type="checkbox" class="switch" id="set-analysis-enabled"></label>' +
+        '<button id="set-open-analysis" style="width:100%;margin-top:6px;padding:9px;border:0;border-radius:9px;cursor:pointer;' +
+          'background:linear-gradient(120deg,#873ee0,#5849d9);color:#fff;font:600 13px/1 sans-serif;">Open Bort Analysis</button>' +
         '<div class="foot">Bort Chess - browser extension</div>' +
       '</div>';
     document.documentElement.appendChild(host);
@@ -737,6 +739,14 @@
     if (analysisSwitch) {
       analysisSwitch.addEventListener('change', function () {
         chrome.storage.sync.set({ analysis: analysisSwitch.checked });
+      });
+    }
+    var openAnalysisBtn = shadow.getElementById('set-open-analysis');
+    if (openAnalysisBtn) {
+      openAnalysisBtn.addEventListener('click', function () {
+        chrome.storage.sync.get({ board: '', piece: '' }).then(function (stored) {
+          showAnalysisOverlay('', 'white', stored.board || '', stored.piece || '');
+        }, function () { showAnalysisOverlay('', 'white', '', ''); });
       });
     }
 
@@ -876,10 +886,12 @@
     var frame = document.createElement('iframe');
     var boardKey = String(boardValue || '').replace(/\.webp$/i, '') || 'green';
     var pieceKey = String(pieceValue || '') || 'classic';
+    var pieceBottom = (window.BORT_PIECE_BOTTOM && window.BORT_PIECE_BOTTOM[pieceKey]) || null;
     frame.src = chrome.runtime.getURL('wintr/apps/features/analysis.html') +
       '#pgn=' + b64urlEncode(pgn) + '&flip=' + encodeURIComponent(flip || 'white') +
       '&board=' + encodeURIComponent(boardKey) + '&piece=' + encodeURIComponent(pieceKey) +
-      '&pscale=' + encodeURIComponent(String(PIECE_SCALES[pieceKey] || 1));
+      '&pscale=' + encodeURIComponent(String(PIECE_SCALES[pieceKey] || 1)) +
+      (pieceBottom ? '&pmetrics=' + b64urlEncode(JSON.stringify(pieceBottom)) : '');
     frame.style.cssText = 'width:100%;height:100%;border:0;background:#090817;';
     var reviewOrigin = '';
     try { reviewOrigin = new URL(frame.src).origin; } catch (e) { reviewOrigin = ''; }
