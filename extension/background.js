@@ -24,3 +24,50 @@ chrome.runtime.onMessage.addListener(function (message, sender, sendResponse) {
   });
   return true;
 });
+
+// Context-menu and keyboard-shortcut entry points.
+const BORT_ANALYSIS_BASE = "https://analysis.bortmc.de/analysis";
+
+function bortBase64Url(text) {
+  const bytes = new TextEncoder().encode(String(text || ""));
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function bortAnalysisUrl(pgn) {
+  const text = String(pgn || "").trim();
+  if (!text) { return BORT_ANALYSIS_BASE; }
+  return BORT_ANALYSIS_BASE + "#pgn=" + bortBase64Url(text);
+}
+
+chrome.runtime.onInstalled.addListener(function () {
+  chrome.contextMenus.removeAll(function () {
+    chrome.contextMenus.create({
+      id: "bort-open-analysis",
+      title: "Open Bort Analysis",
+      contexts: ["action", "page"]
+    });
+    chrome.contextMenus.create({
+      id: "bort-analyze-selection",
+      title: "Analyze selected PGN with Bort",
+      contexts: ["selection"]
+    });
+  });
+});
+
+chrome.contextMenus.onClicked.addListener(function (info) {
+  if (info.menuItemId === "bort-open-analysis") {
+    chrome.tabs.create({ url: BORT_ANALYSIS_BASE, active: true });
+  } else if (info.menuItemId === "bort-analyze-selection") {
+    chrome.tabs.create({ url: bortAnalysisUrl(info.selectionText), active: true });
+  }
+});
+
+chrome.commands.onCommand.addListener(function (command) {
+  if (command === "open-bort-analysis") {
+    chrome.tabs.create({ url: BORT_ANALYSIS_BASE, active: true });
+  }
+});

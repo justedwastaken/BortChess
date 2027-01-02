@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Bort Chess",
-  "version": "2.4.32",
-  "description": "Bort-themed enhancements for chess.com: ad blocking, board and piece themes, and one-click Bort Analysis on analysis.bortmc.de (Stockfish 19).",
+  "version": "2.4.33",
+  "description": "Bort-themed enhancements for chess.com: ad blocking, board and piece themes, one-click Bort Analysis, PGN tools and sound themes on analysis.bortmc.de (Stockfish 19).",
   "permissions": [
     "storage",
     "declarativeNetRequest",
     "tabs",
-    "clipboardWrite"
+    "clipboardWrite",
+    "contextMenus"
   ],
   "host_permissions": [
     "https://www.chess.com/*",
@@ -53,6 +54,14 @@
   "action": {
     "default_popup": "popup.html",
     "default_title": "Bort Chess"
+  },
+  "commands": {
+    "open-bort-analysis": {
+      "suggested_key": {
+        "default": "Alt+Shift+B"
+      },
+      "description": "Open Bort Analysis"
+    }
   },
   "icons": {
     "128": "icon128.png"
