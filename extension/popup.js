@@ -28,6 +28,37 @@
   adblock.addEventListener('change', function () { chrome.storage.sync.set({ adblock: adblock.checked }); });
   boardSelect.addEventListener('change', function () { chrome.storage.sync.set({ board: boardSelect.value }); });
   pieceSelect.addEventListener('change', function () { chrome.storage.sync.set({ piece: pieceSelect.value }); });
+
+  function b64urlEncode(text) {
+    var bytes = new TextEncoder().encode(text);
+    var bin = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  var webButton = document.getElementById('open-web-analysis');
+  if (webButton) {
+    webButton.addEventListener('click', function () {
+      chrome.storage.sync.get({ board: '', piece: 'neo' }, function (stored) {
+        var board = String(stored.board || 'green').replace(/\.webp$/i, '') || 'green';
+        var piece = String(stored.piece || 'neo').replace(/\.webp$/i, '') || 'neo';
+        var metrics = (window.BORT_PIECE_METRICS || {})[piece] || {};
+        var params = [
+          'board=' + encodeURIComponent(board),
+          'piece=' + encodeURIComponent(piece),
+          'pscale=' + encodeURIComponent(String(metrics.scale || 1))
+        ];
+        if (metrics.bottom) {
+          params.push('pmetrics=' + b64urlEncode(JSON.stringify(metrics.bottom)));
+        }
+        chrome.tabs.create({
+          url: 'https://analysis.bortmc.de/analysis#' + params.join('&')
+        });
+      });
+    });
+  }
 })();
 
   // The browser cannot update an unpacked extension from git, but we can tell

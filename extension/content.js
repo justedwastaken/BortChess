@@ -875,41 +875,51 @@
   }
 
 
-  // Local WintrChess embedded over chess.com instead of a new tab: the
-  // bundled wintr/ build runs Stockfish 19 locally in the iframe, with the
-  // Bort board/piece themes and the board flipped to the user's colour.
-  function showAnalysisOverlay(pgn, flip, boardValue, pieceValue) {
-    if (document.getElementById('bort-analysis-overlay')) { return; }
-    var host = document.createElement('div');
-    host.id = 'bort-analysis-overlay';
-    host.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:#090817;';
-    var frame = document.createElement('iframe');
+  // Analysis runs on the hosted Bort site. The PGN/theme fragment is built
+  // here and the background worker opens the tab, so async PGN extraction
+  // does not lose the original click gesture.
+  var BORT_ANALYSIS_ORIGIN = 'https://analysis.bortmc.de';
+
+  function buildAnalysisUrl(pgn, flip, boardValue, pieceValue) {
     var boardKey = String(boardValue || '').replace(/\.webp$/i, '') || 'green';
-    var pieceKey = String(pieceValue || '') || 'classic';
+    var pieceKey = String(pieceValue || '').replace(/\.webp$/i, '') || 'neo';
     var pieceBottom = (window.BORT_PIECE_BOTTOM && window.BORT_PIECE_BOTTOM[pieceKey]) || null;
-    frame.src = chrome.runtime.getURL('wintr/apps/features/analysis.html') +
-      '#pgn=' + b64urlEncode(pgn) + '&flip=' + encodeURIComponent(flip || 'white') +
-      '&board=' + encodeURIComponent(boardKey) + '&piece=' + encodeURIComponent(pieceKey) +
-      '&pscale=' + encodeURIComponent(String(PIECE_SCALES[pieceKey] || 1)) +
-      (pieceBottom ? '&pmetrics=' + b64urlEncode(JSON.stringify(pieceBottom)) : '');
-    frame.style.cssText = 'width:100%;height:100%;border:0;background:#090817;';
-    var reviewOrigin = '';
-    try { reviewOrigin = new URL(frame.src).origin; } catch (e) { reviewOrigin = ''; }
-    function onMessage(event) {
-      if (!host.isConnected || event.origin !== reviewOrigin) { return; }
-      if (event.data && event.data.type === 'bort-review-back') { host.remove(); }
+    var params = [
+      'flip=' + encodeURIComponent(flip || 'white'),
+      'board=' + encodeURIComponent(boardKey),
+      'piece=' + encodeURIComponent(pieceKey),
+      'pscale=' + encodeURIComponent(String(PIECE_SCALES[pieceKey] || 1))
+    ];
+    if (pieceBottom) {
+      params.push('pmetrics=' + b64urlEncode(JSON.stringify(pieceBottom)));
     }
-    window.addEventListener('message', onMessage);
-    var close = document.createElement('button');
-    close.textContent = '\u00d7';
-    close.title = 'Close analysis';
-    close.style.cssText = 'position:absolute;top:12px;right:14px;z-index:2;width:34px;height:34px;' +
-      'border-radius:9px;border:1px solid rgba(255,91,123,.4);background:rgba(20,16,40,.9);' +
-      'color:#ff9aac;font-size:18px;line-height:1;cursor:pointer;';
-    close.addEventListener('click', function () { host.remove(); });
-    host.appendChild(frame);
-    host.appendChild(close);
-    document.documentElement.appendChild(host);
+    if (pgn) {
+      params.unshift('pgn=' + b64urlEncode(pgn));
+    }
+    return BORT_ANALYSIS_ORIGIN + '/analysis#' + params.join('&');
+  }
+
+  function openBortAnalysis(pgn, flip, boardValue, pieceValue) {
+    var url = buildAnalysisUrl(pgn, flip, boardValue, pieceValue);
+    var opened = false;
+    try {
+      chrome.runtime.sendMessage({ type: 'BORT_OPEN_ANALYSIS', url: url }, function () {
+        if (chrome.runtime.lastError && !opened) {
+          opened = true;
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }
+      });
+    } catch (e) {
+      if (!opened) {
+        opened = true;
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    }
+  }
+
+  // Existing call sites use this name; the review surface is now the website.
+  function showAnalysisOverlay(pgn, flip, boardValue, pieceValue) {
+    openBortAnalysis(pgn, flip, boardValue, pieceValue);
   }
 
   buildBortPanel();

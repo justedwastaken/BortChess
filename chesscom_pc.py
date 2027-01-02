@@ -35,7 +35,7 @@ from urllib.parse import quote, unquote, urlparse
 import webview
 
 APP_NAME = "Bort Chess"
-VERSION = "2.4.31"
+VERSION = "2.4.32"
 # Must match the System.AppUserModel.ID the installer stamps on shortcuts and
 # the HKCU\Software\Classes\AppUserModelId key it registers.
 AUMID = "ChessCom.Desktop"
@@ -49,7 +49,7 @@ INSTALL_DIR_NAME = "ChessCom"
 # a loopback-only HTTP server so the engine workers and theme assets load
 # as same-origin resources; the PGN travels in the URL fragment.
 REVIEW_DEFAULT_BOARD = "green"
-REVIEW_DEFAULT_PIECE = "classic"
+REVIEW_DEFAULT_PIECE = "neo"
 
 # Bort surface overrides: chess.com's grey page/panels -> Bort navy. Injected as
 # early as possible (document created) so there is no flash of the grey theme.
